@@ -1,4 +1,4 @@
-# Folio Mist · 书籍雾化器
+# Folio Mist · 书籍雾化器 v0.3
 
 把一本书的句子一个字一个字“雾化”成空气。文字从雾化器升起，在顶部形成慢速的多层积烟，左右两侧缓慢铺展；书架、书籍导入和阅读进度由本地 Node 后端持久化保存。
 
@@ -20,7 +20,7 @@
   - 每本书已雾化时间。
   - 上一次选中的书。
 - 控制项：雾量、雾化速度、背景音乐、重新装满当前书。
-- 手机端：书架可折叠（≤820px 默认收起，点右上箭头展开），雾化舞台在首屏直接可见；文字粒子已适配移动端。
+- 手机端：书架可折叠（≤1024px 默认收起，点右上箭头展开），雾化舞台在首屏直接可见；文字粒子已适配移动端。
 
 ## 启动
 
@@ -54,20 +54,20 @@ node server.js
 镜像已发布到 Docker Hub：
 
 ```text
-lurendev/book-wuhuaqi:0.2
+lurendev/book-wuhuaqi:0.3
 ```
 
 直接运行（数据保存在挂载的卷里）：
 
 ```powershell
-docker run -d --name book-wuhuaqi -p 4173:4173 -v book-wuhuaqi-data:/data lurendev/book-wuhuaqi:0.2
+docker run -d --name book-wuhuaqi -p 4173:4173 -v book-wuhuaqi-data:/data lurendev/book-wuhuaqi:0.3
 ```
 
 本地构建镜像：
 
 ```powershell
-docker build -t lurendev/book-wuhuaqi:0.2 .
-docker push lurendev/book-wuhuaqi:0.2
+docker build -t lurendev/book-wuhuaqi:0.3 .
+docker push lurendev/book-wuhuaqi:0.3
 ```
 
 镜像内数据目录统一为 `/data`（通过 `FOLIO_DATA_DIR` 环境变量指定），所有书库和进度都写在这里，本地开发时的 `data/` 目录不会打入镜像。
@@ -78,7 +78,7 @@ docker push lurendev/book-wuhuaqi:0.2
 
 | 配置项 | 值 |
 | --- | --- |
-| 镜像 | `docker.io/lurendev/book-wuhuaqi:0.2` |
+| 镜像 | `docker.io/lurendev/book-wuhuaqi:0.3` |
 | 暴露端口 | `4173`（开启公网访问） |
 | 挂载持久卷 | 挂载路径填 `/data`，容量按需（1Gi 起步即可） |
 
@@ -221,6 +221,7 @@ POST /api/library/seed
 ├── server.js               # 零依赖 Node 后端
 ├── Dockerfile              # 容器镜像（数据目录 /data）
 ├── .dockerignore           # 排除本地 data 等不入镜像
+├── .gitignore              # 排除运行时数据、临时文件不入 git
 ├── data/library.json       # 自动生成的书单+进度索引
 └── data/books/<id>.json    # 每本书的正文（自动生成）
 ```

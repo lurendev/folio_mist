@@ -1,0 +1,21 @@
+# 运行时数据（书库与阅读进度由后端自动生成，不入库）
+data/
+
+# 本地测试与临时文件
+.tmp-tests/
+
+# 依赖与日志
+node_modules/
+npm-debug.log*
+
+# 环境变量
+.env
+.env.local
+
+# 编辑器
+.vscode/
+.idea/
+
+# 系统文件
+Thumbs.db
+.DS_Store

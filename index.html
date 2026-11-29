@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#e9e7de" />
-  <title>页间 · 书籍雾化器</title>
+  <title>页间 · 书籍雾化器 v0.3</title>
   <style>
     :root {
       color-scheme: light;
@@ -161,8 +161,11 @@
     .experience::before { display: none; }
 
     /* 左侧书架 */
-    .shelf { grid-column: 1; grid-row: 1; padding: 126px 30px 18px 38px; position: relative; z-index: 4; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none; }
+    .shelf { grid-column: 1; grid-row: 1; padding: 126px 30px 18px 38px; position: relative; z-index: 4; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
     .shelf::-webkit-scrollbar { display: none; }
+    /* 内层滚动容器：滚动只发生在头部悬浮区下方，内容永远不会顶到头部下面造成重叠 */
+    .shelf-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+    .shelf-scroll::-webkit-scrollbar { display: none; }
     .shelf-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
     .shelf-current { display: none; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: "Songti SC", SimSun, serif; font-size: 13px; letter-spacing: .06em; color: var(--ink); }
     .shelf-toggle { display: none; flex-shrink: 0; width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 50%; background: var(--surface-soft); color: var(--muted); cursor: pointer; place-items: center; transition: .25s; }
@@ -268,6 +271,9 @@
     .remaining-head { display: flex; justify-content: space-between; margin-top: 17px; font-size: 8px; color: var(--muted); }
     .remaining-bar { height: 3px; margin-top: 7px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--accent) 12%, transparent); }
     .remaining-bar i { display: block; width: 100%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--accent-dark)); transition: width .6s; }
+    .site-credit { margin: 20px 0 0; font-size: 9px; letter-spacing: .1em; color: var(--faint); }
+    .site-credit a { color: var(--muted); text-decoration: none; border-bottom: 1px solid color-mix(in srgb, var(--muted) 28%, transparent); transition: .2s; }
+    .site-credit a:hover { color: var(--accent-dark); border-color: color-mix(in srgb, var(--accent-dark) 45%, transparent); }
 
     /* 右侧雾化空间 */
     .visual {
@@ -501,18 +507,21 @@
       .visual.running .device { animation: deviceBreatheSmall 4.5s ease-in-out infinite; }
       @keyframes deviceBreatheSmall { 0%,100% { transform: translateX(-50%) scale(.26) translateY(0); } 50% { transform: translateX(-50%) scale(.26) translateY(-2px); } }
     }
-    @media (max-width: 820px) {
+    /* ≤1024px 一律走单列手机/平板布局：覆盖手机浏览器"桌面版"模式的宽视口 */
+    @media (max-width: 1024px) {
       .app { width: 100%; }
-      header { height: 78px; padding: 0 18px; position: absolute; }
+      /* 头部改为文档流内元素，任何滚动/缩放情况下都不会与书架内容重叠 */
+      header { position: relative; height: auto; padding: 14px 18px 8px; }
       .brand-name { font-size: 22px; }
       .brand-mark { width: 34px; height: 34px; }
       .header-status { display: none; }
       .experience { height: auto; max-height: none; min-height: 100vh; display: flex; flex-direction: column; border-radius: 0; }
       .experience::before { display: none; }
-      .shelf { padding: 92px 24px 8px; width: 100%; min-width: 0; overflow: visible; }
+      .shelf { padding: 8px 24px 8px; width: 100%; min-width: 0; overflow: visible; }
+      .shelf-scroll { overflow: visible; }
       /* 手机端书架可折叠：收起后只留一行标题 + 当前书名 + 展开按钮 */
       .shelf-toggle { display: grid; }
-      .shelf[data-collapsed="true"] { padding: 80px 18px 10px; }
+      .shelf[data-collapsed="true"] { padding: 8px 18px 10px; }
       .shelf[data-collapsed="true"] .shelf-body { display: none; }
       .shelf[data-collapsed="true"] .shelf-current { display: block; }
       .shelf[data-collapsed="true"] .shelf-toggle svg { transform: rotate(180deg); }
@@ -560,7 +569,7 @@
     <header>
       <div class="brand">
         <div class="brand-mark" aria-hidden="true"></div>
-        <div><div class="brand-name">页间</div><div class="brand-en">FOLIO MIST</div></div>
+        <div><div class="brand-name">页间</div><div class="brand-en">FOLIO MIST · V0.3</div></div>
       </div>
       <div class="header-actions">
         <div class="header-status"><span class="status-dot"></span><span id="headerStatus">雾化器待机中</span></div>
@@ -574,6 +583,7 @@
 
     <main class="experience">
       <aside class="shelf" id="shelf">
+        <div class="shelf-scroll">
         <div class="shelf-top">
           <div class="eyebrow">01 / 选择一本书</div>
           <span class="shelf-current" id="shelfCurrent">《小王子》</span>
@@ -601,6 +611,7 @@
           </form>
           </details>
         </div>
+        </div>
       </aside>
 
       <section class="book-info" aria-label="当前书籍信息">
@@ -616,6 +627,7 @@
         </div>
         <div class="remaining-head"><span>这本书的余温</span><span id="percentText">100%</span></div>
         <div class="remaining-bar"><i id="remainingBar"></i></div>
+        <p class="site-credit"><a href="https://github.com/lurendev/folio_mist" target="_blank" rel="noopener">页间</a>© 2026 By 路人</p>
       </section>
 
       <section class="visual" id="stage" aria-label="书籍雾化器">
@@ -1178,8 +1190,8 @@
       if (e.code === 'Space' && e.target === document.body) { e.preventDefault(); setRunning(!running); }
     });
 
-    // 手机端书架折叠：≤820px 默认收起，只留一行标题；展开后可看到书单和导入面板
-    const mobileShelfMq = window.matchMedia('(max-width: 820px)');
+    // 手机/平板端书架折叠：≤1024px 默认收起，只留一行标题；展开后可看到书单和导入面板
+    const mobileShelfMq = window.matchMedia('(max-width: 1024px)');
     const shelfEl = $('shelf');
     function setShelfCollapsed(collapsed) {
       shelfEl.setAttribute('data-collapsed', String(collapsed));

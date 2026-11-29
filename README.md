@@ -1,4 +1,4 @@
-# Folio Mist · 书籍雾化器 v0.3
+# Folio Mist · 书籍雾化器 v0.5
 
 把一本书的句子一个字一个字“雾化”成空气。文字从雾化器升起，在顶部形成慢速的多层积烟，左右两侧缓慢铺展；书架、书籍导入和阅读进度由本地 Node 后端持久化保存。
 
@@ -54,20 +54,20 @@ node server.js
 镜像已发布到 Docker Hub：
 
 ```text
-lurendev/book-wuhuaqi:0.3
+lurendev/book-wuhuaqi:0.5
 ```
 
 直接运行（数据保存在挂载的卷里）：
 
 ```powershell
-docker run -d --name book-wuhuaqi -p 4173:4173 -v book-wuhuaqi-data:/data lurendev/book-wuhuaqi:0.3
+docker run -d --name book-wuhuaqi -p 4173:4173 -v book-wuhuaqi-data:/data lurendev/book-wuhuaqi:0.5
 ```
 
 本地构建镜像：
 
 ```powershell
-docker build -t lurendev/book-wuhuaqi:0.3 .
-docker push lurendev/book-wuhuaqi:0.3
+docker build -t lurendev/book-wuhuaqi:0.5 .
+docker push lurendev/book-wuhuaqi:0.5
 ```
 
 镜像内数据目录统一为 `/data`（通过 `FOLIO_DATA_DIR` 环境变量指定），所有书库和进度都写在这里，本地开发时的 `data/` 目录不会打入镜像。
@@ -78,7 +78,7 @@ docker push lurendev/book-wuhuaqi:0.3
 
 | 配置项 | 值 |
 | --- | --- |
-| 镜像 | `docker.io/lurendev/book-wuhuaqi:0.3` |
+| 镜像 | `docker.io/lurendev/book-wuhuaqi:0.5` |
 | 暴露端口 | `4173`（开启公网访问） |
 | 挂载持久卷 | 挂载路径填 `/data`，容量按需（1Gi 起步即可） |
 
@@ -88,12 +88,15 @@ docker push lurendev/book-wuhuaqi:0.3
 
 ## 数据保存位置
 
-首次通过后端访问页面时，前端会把内置种子书提交给后端；后端会生成：
+每个访客的数据互相隔离：首次访问时后端通过 Cookie（`folio_uid`）分配一个匿名 ID，之后所有书库与进度都读写该 ID 对应的目录，多人访问互不干扰。
+
+首次通过后端访问页面时，前端会把内置种子书提交给后端；后端会在访客目录下生成：
 
 ```text
 data/
-├── library.json          # 书单+进度索引（只有几 KB）
-└── books/<id>.json       # 每本书的正文，导入时写一次
+└── users/<访客ID>/
+    ├── library.json      # 该访客的书单+进度索引（只有几 KB）
+    └── books/<id>.json   # 每本书的正文，导入时写一次
 ```
 
 索引文件结构大致是：
@@ -120,9 +123,15 @@ data/
 - `originalWords` / `originalPages`：初始文字 / 页数。
 - `elapsed`：当前书的已雾化秒数。
 - `selectedId`：上次选中的书。
-- 每本书的正文（分句列表）单独存在 `data/books/<id>.json`，雾化过程中不会重写。
+- 每本书的正文（分句列表）单独存在 `books/<id>.json`，雾化过程中不会重写。
 
 这样设计后，雾化过程中的进度保存只读写几 KB 的索引文件，不会再重写所有书的全文。
+
+### 关于访客隔离
+
+- 同一设备再次访问会自动延续进度（Cookie 有效期一年）。
+- 清除浏览器 Cookie 后会被视为新访客，得到全新的空书库（自动重新填充内置种子书）。
+- 旧版本的全局 `data/library.json`（共享单份数据）不再参与读写；如果想保留旧数据，手动把它和 `data/books/` 移进某个 `data/users/<访客ID>/` 目录即可。
 
 ### 旧数据自动迁移
 
@@ -233,3 +242,33 @@ POST /api/library/seed
 - 速度：影响喷字频率和单字留存。
 - 声音图标：开启或关闭舒缓的合成背景音乐（暖和弦垫底 + 五声音阶钢琴式点缀，Web Audio 实时合成，无需加载音频文件）。
 - 重新装满这本书：恢复当前书进度，并写入数据文件。
+
+## 更新日志
+
+### v0.5
+
+- 修复并发保存导致 `library.json` 写坏的问题：全局数据锁串行化读写 + 原子写（临时文件 + rename）。
+- 读取时自动修复历史损坏的索引文件（截掉脏尾数据，已部署环境首次访问即救回）。
+- 新增内联 SVG 图标，浏览器不再请求 `/favicon.ico`，消除监控面板里的 404 噪音。
+
+### v0.4
+
+- 多用户数据隔离：通过 Cookie（`folio_uid`）为每个访客分配匿名 ID，书库与进度按 `data/users/<ID>/` 独立存储，多人访问互不干扰。
+- 访客 ID 严格校验，防路径注入；清除 Cookie 后视为新访客并自动重新填充种子书。
+
+### v0.3
+
+- 新增 `.gitignore`（运行时数据、临时文件不入库）。
+- 根治书架与头部重叠：桌面端书架改为内层滚动容器，内容不会再滑进悬浮头部下方；移动端断点从 820px 放宽到 1024px，头部改为文档流内元素。
+- 左下角新增署名「页间© 2026 By 路人」，链接项目主页。
+- 页面标题与品牌区显示版本号。
+
+### v0.2
+
+- 新增舒缓背景音乐：Web Audio 实时合成（暖和弦垫底 + 五声音阶钢琴式点缀 + 空气底噪），替代原白噪声环境音，零外部音频文件。
+- 本地启动时在终端打印局域网访问地址，手机同一 Wi-Fi 可直接打开。
+
+### v0.1
+
+- 首个 Docker 镜像：`node:22-alpine` 基础，数据目录统一 `/data`（挂卷持久化），自带健康检查。
+- 手机端优化：书架可折叠（默认收起，首屏直接看到雾化舞台），修复移动端文字粒子不显示的问题。

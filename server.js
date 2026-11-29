@@ -2,7 +2,7 @@
 /**
  * Folio Mist 书籍雾化器后端
  * 零第三方依赖：node server.js 即可启动。
- * 数据文件：data/library.json
+ * 数据：data/users/<访客ID>/（按 Cookie folio_uid 隔离，每位访客独立书库与进度）
  */
 
 const http = require('http');
@@ -14,8 +14,6 @@ const os = require('os');
 
 const ROOT = __dirname;
 const DATA_DIR = process.env.FOLIO_DATA_DIR ? path.resolve(process.env.FOLIO_DATA_DIR) : path.join(ROOT, 'data');
-const DATA_FILE = path.join(DATA_DIR, 'library.json');
-const BOOKS_DIR = path.join(DATA_DIR, 'books');
 const PUBLIC_DIR = ROOT;
 const PORT = Number(process.env.PORT || 4173);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -42,28 +40,85 @@ function createEmptyLibrary() {
   return { books: [], selectedId: null };
 }
 
-async function readLibraryIndex() {
+// 每个访客一个匿名 ID（Cookie folio_uid），数据按 ID 分目录，互不干扰
+const VISITOR_ID_RE = /^[A-Za-z0-9-]{8,64}$/;
+
+function resolveUserDataDir(request, response) {
+  const cookies = {};
+  for (const part of String(request.headers.cookie || '').split(';')) {
+    const index = part.indexOf('=');
+    if (index > 0) cookies[part.slice(0, index).trim()] = part.slice(index + 1).trim();
+  }
+  let uid = cookies.folio_uid;
+  if (!uid || !VISITOR_ID_RE.test(uid)) {
+    uid = `u-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+  // 每次响应都续期 cookie，一年内不访问也不失效
+  response.setHeader('Set-Cookie', `folio_uid=${uid}; Path=/; Max-Age=31536000; SameSite=Lax; HttpOnly`);
+  return path.join(DATA_DIR, 'users', uid);
+}
+
+// 全局数据锁：单进程内串行化所有书库读写。
+// 前端会并发发起多个进度保存（定时 + 切书 + 关页 beacon），并发 writeFile 互相穿插会把 JSON 写坏。
+let dataLock = Promise.resolve();
+function withDataLock(task) {
+  const run = dataLock.then(task, task);
+  dataLock = run.then(() => {}, () => {});
+  return run;
+}
+
+// 原子写：先写临时文件再 rename，读取方永远不会看到半截文件。
+// Windows 对已存在目标的 rename 偶发 EPERM，此时退回直接覆盖。
+async function atomicWriteJson(filePath, content) {
+  const tmpPath = `${filePath}.tmp`;
+  await fsp.writeFile(tmpPath, content, 'utf8');
   try {
-    const raw = await fsp.readFile(DATA_FILE, 'utf8');
-    const parsed = JSON.parse(raw);
-    return {
-      books: Array.isArray(parsed.books) ? parsed.books : [],
-      selectedId: typeof parsed.selectedId === 'string' ? parsed.selectedId : null
-    };
+    await fsp.rename(tmpPath, filePath);
+  } catch (error) {
+    if (error.code === 'EPERM' || error.code === 'EEXIST') {
+      await fsp.writeFile(filePath, content, 'utf8');
+      await fsp.rm(tmpPath, { force: true });
+    } else {
+      throw error;
+    }
+  }
+}
+
+function parseLibrary(raw) {
+  const parsed = JSON.parse(raw);
+  return {
+    books: Array.isArray(parsed.books) ? parsed.books : [],
+    selectedId: typeof parsed.selectedId === 'string' ? parsed.selectedId : null
+  };
+}
+
+async function readLibraryIndex(dataDir) {
+  const dataFile = path.join(dataDir, 'library.json');
+  try {
+    const raw = await fsp.readFile(dataFile, 'utf8');
+    try {
+      return parseLibrary(raw);
+    } catch (parseError) {
+      // 兼容历史并发写坏的数据："...after JSON at position N" 说明 N 前是完整 JSON，截掉脏尾巴即可救回
+      const match = /position (\d+)/.exec(String(parseError.message));
+      if (!match) throw parseError;
+      console.error(`[folio] 书库索引有脏尾数据，自动截取修复（position ${match[1]}）: ${dataFile}`);
+      return parseLibrary(raw.slice(0, Number(match[1])));
+    }
   } catch (error) {
     if (error.code !== 'ENOENT') console.error('[folio] 读取书库失败:', error.message);
     return createEmptyLibrary();
   }
 }
 
-function bookContentPath(id) {
+function bookContentPath(dataDir, id) {
   // id 在 normalizeStoredBook 里已清洗；basename 再防一次路径拼接意外
-  return path.join(BOOKS_DIR, `${path.basename(String(id))}.json`);
+  return path.join(dataDir, 'books', `${path.basename(String(id))}.json`);
 }
 
-async function readBookContent(id) {
+async function readBookContent(dataDir, id) {
   try {
-    const parsed = JSON.parse(await fsp.readFile(bookContentPath(id), 'utf8'));
+    const parsed = JSON.parse(await fsp.readFile(bookContentPath(dataDir, id), 'utf8'));
     const fragments = Array.isArray(parsed.fragments) ? parsed.fragments.map(String).filter(Boolean) : [];
     return fragments.length ? fragments : null;
   } catch (_) {
@@ -71,14 +126,13 @@ async function readBookContent(id) {
   }
 }
 
-async function writeBookContent(id, fragments) {
-  await fsp.mkdir(BOOKS_DIR, { recursive: true });
-  // Windows 下对已存在 JSON 的 rename 偶发 EPERM；本地单进程写入采用直接覆盖更稳定。
-  await fsp.writeFile(bookContentPath(id), `${JSON.stringify({ fragments }, null, 2)}\n`, 'utf8');
+async function writeBookContent(dataDir, id, fragments) {
+  await fsp.mkdir(path.join(dataDir, 'books'), { recursive: true });
+  await atomicWriteJson(bookContentPath(dataDir, id), `${JSON.stringify({ fragments }, null, 2)}\n`);
 }
 
-async function writeLibraryIndex(library) {
-  await fsp.mkdir(DATA_DIR, { recursive: true });
+async function writeLibraryIndex(dataDir, library) {
+  await fsp.mkdir(dataDir, { recursive: true });
   const slim = {
     books: library.books.map(book => {
       const meta = { ...book };
@@ -87,28 +141,28 @@ async function writeLibraryIndex(library) {
     }),
     selectedId: library.selectedId
   };
-  await fsp.writeFile(DATA_FILE, `${JSON.stringify(slim, null, 2)}\n`, 'utf8');
+  await atomicWriteJson(path.join(dataDir, 'library.json'), `${JSON.stringify(slim, null, 2)}\n`);
 }
 
-// 兼容旧版单文件书库：发现内嵌全文时自动拆分到 data/books/（一次性行为）
-async function migrateLegacyLibrary(library) {
+// 兼容旧版单文件书库：发现内嵌全文时自动拆分到 books/（一次性行为）
+async function migrateLegacyLibrary(dataDir, library) {
   let migrated = false;
   for (const book of library.books) {
     if (Array.isArray(book.fragments) && book.fragments.length) {
-      await writeBookContent(book.id, book.fragments);
+      await writeBookContent(dataDir, book.id, book.fragments);
       migrated = true;
     }
   }
-  if (migrated) await writeLibraryIndex(library);
+  if (migrated) await writeLibraryIndex(dataDir, library);
   return migrated;
 }
 
-async function readLibrary() {
-  const library = await readLibraryIndex();
-  await migrateLegacyLibrary(library);
+async function readLibrary(dataDir) {
+  const library = await readLibraryIndex(dataDir);
+  await migrateLegacyLibrary(dataDir, library);
   const books = [];
   for (const meta of library.books) {
-    const fragments = await readBookContent(meta.id)
+    const fragments = await readBookContent(dataDir, meta.id)
       || (Array.isArray(meta.fragments) ? meta.fragments : null)
       || ['这本书的正文文件丢失了，重新导入即可恢复'];
     books.push({ ...meta, fragments });
@@ -474,7 +528,7 @@ function splitContent(content) {
   return fragments.filter(fragment => countReadableWords(fragment) > 0);
 }
 
-async function createBookFromImport(body, library, importedFile) {
+async function createBookFromImport(dataDir, body, library, importedFile) {
   let title = String(body.title || '').trim();
   const author = String(body.author || '').trim() || '佚名';
   let content = String(body.content || '').trim();
@@ -514,8 +568,8 @@ async function createBookFromImport(body, library, importedFile) {
 
   library.books.push(book);
   library.selectedId = book.id;
-  await writeBookContent(book.id, book.fragments);
-  await writeLibraryIndex(library);
+  await writeBookContent(dataDir, book.id, book.fragments);
+  await writeLibraryIndex(dataDir, library);
   return book;
 }
 
@@ -603,12 +657,15 @@ function parseMultipartBody(buffer, contentType) {
 }
 
 async function handleApi(request, response, pathname) {
+  // 所有 API 读写都落到当前访客的数据目录（Cookie folio_uid 决定），并通过数据锁串行化
+  const dataDir = resolveUserDataDir(request, response);
+
   if (request.method === 'GET' && pathname === '/api/library') {
-    return sendJson(response, 200, await readLibrary());
+    return sendJson(response, 200, await withDataLock(() => readLibrary(dataDir)));
   }
 
   if (request.method === 'GET' && pathname === '/api/books') {
-    const library = await readLibrary();
+    const library = await withDataLock(() => readLibrary(dataDir));
     return sendJson(response, 200, library.books);
   }
 
@@ -616,34 +673,40 @@ async function handleApi(request, response, pathname) {
     const body = await readJsonBody(request);
     const inputBooks = Array.isArray(body.books) ? body.books : [];
     if (!inputBooks.length) throw Object.assign(new Error('种子书库不能为空'), { statusCode: 400 });
-    const library = { books: inputBooks.map(normalizeStoredBook), selectedId: null };
-    const selectedId = String(body.selectedId || '');
-    library.selectedId = library.books.some(book => book.id === selectedId)
-      ? selectedId
-      : library.books[0].id;
-    for (const book of library.books) await writeBookContent(book.id, book.fragments);
-    await writeLibraryIndex(library);
+    const library = await withDataLock(async () => {
+      const next = { books: inputBooks.map(normalizeStoredBook), selectedId: null };
+      const selectedId = String(body.selectedId || '');
+      next.selectedId = next.books.some(book => book.id === selectedId)
+        ? selectedId
+        : next.books[0].id;
+      for (const book of next.books) await writeBookContent(dataDir, book.id, book.fragments);
+      await writeLibraryIndex(dataDir, next);
+      return next;
+    });
     return sendJson(response, 200, library);
   }
 
   if ((request.method === 'POST' && pathname === '/api/books') || (request.method === 'POST' && pathname === '/api/books/import')) {
+    // 请求体下载不占锁，落盘操作才占锁
     const contentType = String(request.headers['content-type'] || '');
-    const library = await readLibraryIndex();
-    await migrateLegacyLibrary(library);
-
+    let body;
+    let importedFile = null;
     if (/multipart\/form-data/i.test(contentType)) {
       const fields = parseMultipartBody(await readRawBody(request), contentType);
-      const importedFile = Object.values(fields).find(value => value && Buffer.isBuffer(value.content));
-      const body = {
+      importedFile = Object.values(fields).find(value => value && Buffer.isBuffer(value.content));
+      body = {
         title: typeof fields.title === 'string' ? fields.title : '',
         author: typeof fields.author === 'string' ? fields.author : ''
       };
-      const book = await createBookFromImport(body, library, importedFile);
-      return sendJson(response, 201, book);
+    } else {
+      body = await readJsonBody(request);
     }
 
-    const body = await readJsonBody(request);
-    const book = await createBookFromImport(body, library);
+    const book = await withDataLock(async () => {
+      const library = await readLibraryIndex(dataDir);
+      await migrateLegacyLibrary(dataDir, library);
+      return createBookFromImport(dataDir, body, library, importedFile);
+    });
     return sendJson(response, 201, book);
   }
 
@@ -652,17 +715,19 @@ async function handleApi(request, response, pathname) {
   if ((request.method === 'PATCH' || request.method === 'POST') && progressMatch) {
     const id = decodeURIComponent(progressMatch[1]);
     const body = await readJsonBody(request);
-    // 进度保存只读写小索引文件，不触碰正文文件
-    const library = await readLibraryIndex();
-    await migrateLegacyLibrary(library);
-    const book = library.books.find(item => item.id === id);
-    if (!book) throw Object.assign(new Error('书籍不存在'), { statusCode: 404 });
-
-    if (body.words !== undefined) book.words = clampInteger(body.words, 0, book.originalWords, book.words);
-    if (body.pages !== undefined) book.pages = clampInteger(body.pages, 0, book.originalPages, book.pages);
-    if (body.elapsed !== undefined) book.elapsed = clampInteger(body.elapsed, 0, 86_400, book.elapsed);
-    if (body.selected) library.selectedId = book.id;
-    await writeLibraryIndex(library);
+    // 读-改-写整体占锁，避免并发保存互相覆盖或写坏索引
+    const library = await withDataLock(async () => {
+      const current = await readLibraryIndex(dataDir);
+      await migrateLegacyLibrary(dataDir, current);
+      const book = current.books.find(item => item.id === id);
+      if (!book) throw Object.assign(new Error('书籍不存在'), { statusCode: 404 });
+      if (body.words !== undefined) book.words = clampInteger(body.words, 0, book.originalWords, book.words);
+      if (body.pages !== undefined) book.pages = clampInteger(body.pages, 0, book.originalPages, book.pages);
+      if (body.elapsed !== undefined) book.elapsed = clampInteger(body.elapsed, 0, 86_400, book.elapsed);
+      if (body.selected) current.selectedId = book.id;
+      await writeLibraryIndex(dataDir, current);
+      return current;
+    });
     return sendJson(response, 200, library);
   }
 
@@ -728,7 +793,7 @@ server.listen(PORT, HOST, () => {
   for (const address of lanAddresses()) {
     console.log(`局域网访问: http://${address}:${PORT}`);
   }
-  console.log(`书库数据: ${DATA_FILE}`);
+  console.log(`书库根目录: ${DATA_DIR}（按访客隔离：data/users/<访客ID>/）`);
 });
 
 for (const signal of ['SIGINT', 'SIGTERM']) {

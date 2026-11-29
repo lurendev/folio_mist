@@ -1,0 +1,61 @@
+{
+  "books": [
+    {
+      "id": "prince",
+      "title": "小王子",
+      "author": "安托万·德·圣-埃克苏佩里",
+      "cover": "#647a67",
+      "words": 32305,
+      "pages": 315,
+      "originalWords": 32800,
+      "originalPages": 320,
+      "elapsed": 213,
+      "quote": "星星发亮，是为了让每一个人有一天都能找到属于自己的星星。",
+      "source": "— 《小王子》",
+      "mood": "温柔 · 木质 · 微光"
+    },
+    {
+      "id": "moon",
+      "title": "月亮与六便士",
+      "author": "威廉·萨默塞特·毛姆",
+      "cover": "#a8875e",
+      "words": 28600,
+      "pages": 288,
+      "originalWords": 28600,
+      "originalPages": 288,
+      "elapsed": 0,
+      "quote": "满地都是六便士，他却抬头看见了月亮。",
+      "source": "— 《月亮与六便士》",
+      "mood": "深邃 · 皮革 · 雪松"
+    },
+    {
+      "id": "nightingale",
+      "title": "夜莺与玫瑰",
+      "author": "奥斯卡·王尔德",
+      "cover": "#885d63",
+      "words": 18400,
+      "pages": 208,
+      "originalWords": 18400,
+      "originalPages": 208,
+      "elapsed": 0,
+      "quote": "我为你染红玫瑰，即使你从未看见。",
+      "source": "— 《夜莺与玫瑰》",
+      "mood": "浪漫 · 玫瑰 · 绒雾"
+    },
+    {
+      "id": "birds",
+      "title": "飞鸟集",
+      "author": "拉宾德拉纳特·泰戈尔",
+      "cover": "#697957",
+      "words": 12600,
+      "pages": 176,
+      "originalWords": 12600,
+      "originalPages": 176,
+      "elapsed": 0,
+      "quote": "使生如夏花之绚烂，死如秋叶之静美。",
+      "source": "— 《飞鸟集》",
+      "mood": "清新 · 绿叶 · 晨露"
+    }
+  ],
+  "selectedId": "prince"
+}

@@ -1,0 +1,8 @@
+# 本地数据不打入镜像，运行时由 /data 卷持久化
+data
+.tmp-tests
+.git
+.gitignore
+.dockerignore
+Dockerfile
+README.md

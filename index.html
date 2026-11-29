@@ -1,0 +1,1315 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#e9e7de" />
+  <title>页间 · 书籍雾化器</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #e9e7de;
+      --surface: rgba(248, 247, 241, .72);
+      --surface-solid: #f5f3ec;
+      --surface-soft: rgba(255, 255, 255, .44);
+      --ink: #26362d;
+      --muted: #7b857b;
+      --faint: #a1a79d;
+      --line: rgba(49, 67, 54, .12);
+      --accent: #647a67;
+      --accent-dark: #3f5845;
+      --stage-a: rgba(255, 255, 255, .7);
+      --stage-b: rgba(211, 219, 204, .55);
+      --window: rgba(255, 252, 235, .72);
+      --shell-light: #e3e5da;
+      --shell-mid: #aeb8a8;
+      --shell-dark: #71806f;
+      --shell-edge: #586852;
+      --mesh: rgba(44, 59, 46, .26);
+      --word: #2f4b38;
+      --word-shadow: rgba(255, 255, 255, .96);
+      /* 日间光圈用深墨绿：亮纸上像墨滴洇开的晕圈，而不是夜间那种发光 */
+      --halo: rgba(47, 75, 56, .5);
+      --warm: #e5bd78;
+      --shadow: 0 30px 90px rgba(57, 62, 48, .13);
+      --fill: 1;
+      --page-scale: 1;
+      --glow: .2;
+    }
+
+    :root[data-theme="night"], body[data-theme="night"] {
+      color-scheme: dark;
+      --bg: #090e0b;
+      --surface: #111813;
+      --surface-solid: #0e1410;
+      --surface-soft: rgba(210, 231, 214, .05);
+      --ink: #e9eee8;
+      --muted: #93a29a;
+      --faint: #617066;
+      --line: rgba(216, 232, 222, .1);
+      --accent: #87a08e;
+      --accent-dark: #c7dbcd;
+      --stage-a: #101913;
+      --stage-b: #0b110d;
+      --window: transparent;
+      --shell-light: #4d5c52;
+      --shell-mid: #273129;
+      --shell-dark: #121a15;
+      --shell-edge: #0a0f0c;
+      --mesh: rgba(221, 233, 224, .16);
+      --word: #f2f1e3;
+      --word-shadow: rgba(3, 7, 5, .92);
+      --halo: rgba(203, 223, 208, .68);
+      --warm: #f0c887;
+      --shadow: 0 35px 100px rgba(0, 0, 0, .45);
+    }
+    /* 夜间背景：顶部冷月光 + 右下雾化器暖光，双光源营造深夜房间氛围 */
+    body[data-theme="night"] {
+      background:
+        radial-gradient(ellipse at 78% 92%, rgba(240, 200, 135, .06), transparent 42%),
+        radial-gradient(ellipse at 12% 6%, rgba(151, 181, 158, .055), transparent 48%),
+        var(--bg);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { min-height: 100%; }
+    html { scrollbar-width: none; background: var(--bg); transition: background .7s; }
+    html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+      /* 日间背景：亮纸白上亮下沉，右上只留一抹暖白天光，干净通透 */
+      background:
+        radial-gradient(ellipse at 86% 3%, rgba(255, 253, 246, .85), transparent 34%),
+        radial-gradient(ellipse at 6% 102%, rgba(158, 179, 154, .09), transparent 40%),
+        linear-gradient(170deg, #f4f2ec, #e7e5da 84%);
+      overflow-x: hidden;
+      transition: background .7s, color .5s;
+    }
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      pointer-events: none;
+      opacity: .12;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.35'/%3E%3C/svg%3E");
+      mix-blend-mode: soft-light;
+    }
+    button, input { font: inherit; }
+    button { color: inherit; }
+    button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+    .app { width: 100%; min-height: 100vh; margin: 0; position: relative; z-index: 1; }
+
+    /* 顶部导航 */
+    header {
+      position: absolute; top: 0; left: 0; right: 0; z-index: 20;
+      height: 96px; padding: 0 clamp(24px, 4vw, 64px);
+      display: flex; align-items: center; justify-content: space-between; gap: 24px;
+      pointer-events: none;
+    }
+    header > * { pointer-events: auto; }
+    .brand { display: flex; align-items: center; gap: 13px; flex-shrink: 0; }
+    .brand-mark {
+      width: 39px; height: 39px; border: 1px solid var(--accent); border-radius: 50%;
+      position: relative; opacity: .9;
+    }
+    .brand-mark::before, .brand-mark::after {
+      content: ""; position: absolute; left: 50%; top: 50%; border: 1px solid var(--accent); border-radius: 50%;
+    }
+    .brand-mark::before { width: 13px; height: 24px; transform: translate(-50%, -50%) rotate(28deg); }
+    .brand-mark::after { width: 24px; height: 13px; transform: translate(-50%, -50%) rotate(28deg); }
+    .brand-name { font-family: "Songti SC", SimSun, serif; font-size: 25px; letter-spacing: .22em; line-height: 1; }
+    .brand-en { margin-top: 6px; font-size: 8px; letter-spacing: .32em; color: var(--muted); }
+    .shelf-tagline { margin: -4px 0 12px; font-size: 11px; letter-spacing: .2em; color: var(--muted); }
+    /* 状态指示与主题切换：固定在右下角，不随滚动，避开底部控制条 */
+    .header-actions {
+      position: fixed; right: clamp(24px, 3vw, 48px); bottom: 22px; z-index: 50;
+      display: flex; align-items: center; gap: 22px;
+    }
+    .header-status { display: flex; align-items: center; gap: 9px; font-size: 10px; color: var(--muted); white-space: nowrap; }
+    .status-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 12%, transparent); }
+    .theme-toggle {
+      height: 36px; padding: 0 13px; border: 1px solid var(--line); border-radius: 30px;
+      background: var(--surface-soft); display: flex; align-items: center; gap: 8px; cursor: pointer;
+      font-size: 10px; letter-spacing: .08em; transition: .25s;
+    }
+    .theme-toggle:hover { background: var(--surface); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+    .theme-toggle svg { width: 14px; height: 14px; }
+    .sun-icon { display: none; }
+    body[data-theme="night"] .sun-icon { display: block; }
+    body[data-theme="night"] .moon-icon { display: none; }
+
+    /* 主体验区 */
+    .experience {
+      position: relative;
+      width: 100%;
+      min-height: 760px;
+      height: 100vh;
+      max-height: none;
+      display: grid;
+      grid-template-columns: 360px minmax(0, 1fr);
+      grid-template-rows: 1fr auto;
+      overflow: hidden;
+      border: 0;
+      border-radius: 0;
+      background: var(--surface-solid);
+      box-shadow: none;
+      transition: background .7s;
+    }
+    .experience::before { display: none; }
+
+    /* 左侧书架 */
+    .shelf { grid-column: 1; grid-row: 1; padding: 126px 30px 18px 38px; position: relative; z-index: 4; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: none; }
+    .shelf::-webkit-scrollbar { display: none; }
+    .shelf-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .shelf-current { display: none; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: "Songti SC", SimSun, serif; font-size: 13px; letter-spacing: .06em; color: var(--ink); }
+    .shelf-toggle { display: none; flex-shrink: 0; width: 30px; height: 30px; border: 1px solid var(--line); border-radius: 50%; background: var(--surface-soft); color: var(--muted); cursor: pointer; place-items: center; transition: .25s; }
+    .shelf-toggle svg { width: 15px; height: 15px; display: block; transition: transform .3s; }
+    .shelf-toggle:active { transform: scale(.92); }
+    .eyebrow { font-size: 9px; letter-spacing: .25em; color: var(--muted); }
+    .shelf h1 {
+      margin: 16px 0 11px;
+      font-family: "Songti SC", SimSun, serif;
+      font-size: 32px; line-height: 1.35; font-weight: 500; letter-spacing: .08em;
+    }
+    .shelf-desc { margin: 0 0 18px; font-size: 10px; line-height: 1.8; color: var(--muted); letter-spacing: .05em; }
+    .book-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: clip; scrollbar-width: none; display: grid; gap: 7px; align-content: start; }
+    .book-list::-webkit-scrollbar { display: none; }
+    .book-card {
+      width: 100%; padding: 7px 10px; border: 1px solid transparent; border-radius: 12px;
+      background: transparent; display: grid; grid-template-columns: 35px 1fr 15px; gap: 11px;
+      align-items: center; text-align: left; cursor: pointer; transition: .28s;
+    }
+    .book-card:hover { background: var(--surface-soft); transform: translateX(3px); }
+    .book-card.active { background: var(--surface-soft); border-color: var(--line); box-shadow: 0 7px 20px rgba(31, 44, 34, .05); }
+    .mini-cover {
+      width: 34px; height: 47px; border-radius: 2px 4px 4px 2px; position: relative; overflow: hidden;
+      display: flex; flex-direction: column; justify-content: space-between; padding: 6px 4px;
+      color: rgba(255, 248, 230, .9); box-shadow: 2px 3px 6px rgba(0, 0, 0, .16), inset 3px 0 rgba(255, 255, 255, .12);
+    }
+    .mini-cover::before { content: ""; position: absolute; left: 2px; top: 0; bottom: 0; width: 1px; background: rgba(0, 0, 0, .18); }
+    .mini-cover span { font-family: "Songti SC", SimSun, serif; font-size: 6px; line-height: 1.25; letter-spacing: .05em; }
+    .mini-cover i { width: 10px; height: 1px; background: currentColor; opacity: .55; }
+    .cover-1 { background: linear-gradient(145deg, #6f8983, #344f4d); }
+    .cover-2 { background: linear-gradient(145deg, #c2a273, #806044); }
+    .cover-3 { background: linear-gradient(145deg, #a27778, #623e45); }
+    .cover-4 { background: linear-gradient(145deg, #8d9973, #4b5a42); }
+    .book-meta { min-width: 0; }
+    .book-name { font-family: "Songti SC", SimSun, serif; font-size: 13px; letter-spacing: .04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .book-author { margin-top: 4px; font-size: 9px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .book-progress { height: 2px; margin-top: 7px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+    .book-progress i { display: block; height: 100%; background: var(--accent); transition: width .5s; }
+    .card-arrow { color: var(--faint); font-size: 14px; opacity: 0; transition: .2s; }
+    .book-card.active .card-arrow { opacity: 1; }
+
+    /* 后端未连接横幅 */
+    .backend-warning {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 60;
+      padding: 9px 16px; text-align: center;
+      background: #8a4a3a; color: #fff6e8;
+      font-size: 11px; letter-spacing: .06em;
+    }
+
+    /* 导入书架（书列表自身滚动，面板与书卡不再重叠） */
+    .import-card {
+      position: relative; z-index: 2; margin-top: 13px; flex-shrink: 0;
+      border: 1px solid var(--line); border-radius: 14px; background: var(--surface-solid);
+      box-shadow: 0 -8px 18px color-mix(in srgb, var(--surface-solid) 92%, transparent);
+    }
+    .import-card[open] { box-shadow: none; }
+    .import-card summary {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 12px; cursor: pointer; list-style: none; color: var(--muted);
+      font-size: 10px; letter-spacing: .16em; transition: .25s;
+    }
+    .import-card summary::-webkit-details-marker { display: none; }
+    .import-card summary::after { content: "+"; font-family: Georgia, serif; font-size: 15px; line-height: 1; }
+    .import-card[open] summary { color: var(--ink); border-bottom: 1px solid var(--line); }
+    .import-card[open] summary::after { content: "–"; }
+    .import-form { display: grid; gap: 8px; padding: 12px; }
+    .import-input {
+      width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px;
+      background: var(--surface-solid); color: var(--ink); font-size: 11px; letter-spacing: .04em; outline: none;
+    }
+    .import-input:focus-visible { border-color: color-mix(in srgb, var(--accent) 58%, transparent); }
+    textarea.import-input { min-height: 108px; max-height: 220px; resize: vertical; line-height: 1.7; }
+    .import-actions { display: flex; align-items: center; gap: 8px; }
+    .import-button {
+      flex: 1; padding: 8px 10px; border: 0; border-radius: 20px; cursor: pointer;
+      background: var(--accent-dark); color: var(--surface-solid); font-size: 10px; letter-spacing: .08em; transition: .22s;
+    }
+    .import-button:disabled { opacity: .55; cursor: wait; }
+    .import-button:not(:disabled):hover { transform: translateY(-1px); }
+    .import-ghost {
+      padding: 8px 10px; border: 1px solid var(--line); border-radius: 20px; background: transparent;
+      color: var(--muted); font-size: 10px; letter-spacing: .06em; cursor: pointer; transition: .22s;
+    }
+    .import-ghost:hover { color: var(--ink); border-color: color-mix(in srgb, var(--accent) 32%, transparent); }
+    .import-note { margin: 0; font-size: 9px; line-height: 1.6; color: var(--faint); }
+    .import-status { min-height: 15px; margin: 0; font-size: 9px; color: var(--muted); }
+
+    /* 左下角当前书籍 */
+    .book-info { grid-column: 1; grid-row: 2; padding: 15px 30px 36px 38px; position: relative; z-index: 5; min-width: 0; }
+    .book-info-top { display: flex; align-items: center; gap: 9px; margin-bottom: 11px; }
+    .book-info-top .tiny-line { width: 21px; height: 1px; background: var(--accent); }
+    .current-title { margin: 0; font-family: "Songti SC", SimSun, serif; font-size: 30px; font-weight: 500; letter-spacing: .08em; }
+    .current-author { margin: 7px 0 0; font-size: 10px; color: var(--muted); letter-spacing: .08em; }
+    .quote-text {
+      min-height: 48px; margin: 13px 0 6px; font-family: "Songti SC", SimSun, serif;
+      font-size: 13px; line-height: 1.9; letter-spacing: .05em; color: var(--muted); transition: opacity .3s;
+    }
+    .quote-source { font-size: 8px; color: var(--faint); letter-spacing: .05em; }
+    .metrics { display: grid; grid-template-columns: 1.25fr .9fr .9fr; gap: 12px; margin-top: 16px; }
+    .metric-label { font-size: 8px; letter-spacing: .08em; color: var(--muted); }
+    .metric-value { margin-top: 5px; font-family: Georgia, "Times New Roman", serif; font-size: 20px; color: var(--ink); }
+    .metric-value small { margin-left: 3px; font-family: sans-serif; font-size: 8px; color: var(--muted); }
+    .remaining-head { display: flex; justify-content: space-between; margin-top: 17px; font-size: 8px; color: var(--muted); }
+    .remaining-bar { height: 3px; margin-top: 7px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+    .remaining-bar i { display: block; width: 100%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--accent), var(--accent-dark)); transition: width .6s; }
+
+    /* 右侧雾化空间 */
+    .visual {
+      grid-column: 2; grid-row: 1 / 3; position: relative; min-width: 0; overflow: hidden;
+      /* 日间舞台：亮纸色基底 + 机器脚下暖光池 + 左上一抹天光，不加暗角保持干净 */
+      background:
+        radial-gradient(ellipse at 58% 76%, color-mix(in srgb, var(--warm) 9%, transparent), transparent 34%),
+        radial-gradient(ellipse at 76% 6%, rgba(255, 252, 242, .55), transparent 46%),
+        linear-gradient(155deg, #faf8f1, #e9e7db 78%);
+      border-left: 1px solid var(--line); transition: background .7s;
+    }
+    .visual::before {
+      content: ""; position: absolute; width: 320px; height: 580px; right: -75px; top: -130px;
+      border-radius: 165px; background: linear-gradient(186deg, rgba(255, 252, 240, .85), rgba(255, 248, 226, .3) 48%, transparent 80%);
+      filter: blur(24px); transform: rotate(-14deg); opacity: .75;
+    }
+    .visual::after {
+      content: ""; position: absolute; left: 8%; right: 8%; bottom: 83px; height: 80px;
+      background: radial-gradient(ellipse, rgba(28, 40, 30, .2), transparent 68%); filter: blur(13px);
+    }
+    body[data-theme="night"] .visual::after { background: radial-gradient(ellipse, rgba(0, 0, 0, .58), transparent 68%); }
+    /* 夜间舞台：不再是平色，暖光池 + 冷月光 + 墨绿基底三层渐变 */
+    body[data-theme="night"] .visual {
+      background:
+        radial-gradient(ellipse at 76% 94%, rgba(240, 200, 135, .15), transparent 54%),
+        radial-gradient(ellipse at 50% -4%, rgba(176, 199, 181, .08), transparent 52%),
+        radial-gradient(ellipse at 4% 100%, rgba(118, 143, 122, .06), transparent 42%),
+        linear-gradient(160deg, #121a15, #0a100c 72%);
+    }
+    body[data-theme="night"] .visual::before,
+    body[data-theme="night"] .ambient-halo,
+    body[data-theme="night"] .light-ring { display: none; }
+    /* 夜间机器光效：底部暖光洒地 + 机身微暖光环，像深夜里亮着的雾化器 */
+    body[data-theme="night"] .device-shadow {
+      background: radial-gradient(ellipse, rgba(240, 200, 135, .14), rgba(240, 200, 135, .045) 46%, transparent 72%);
+    }
+    body[data-theme="night"] .device {
+      filter: drop-shadow(0 18px 14px rgba(0, 0, 0, .55)) drop-shadow(0 -7px 26px rgba(240, 200, 135, .1));
+    }
+    /* 夜间暗角：四周渐暗，中心舞台更聚焦 */
+    body[data-theme="night"] .visual::after {
+      display: block; left: 0; right: 0; top: 0; bottom: 0; height: auto; filter: none;
+      background: radial-gradient(ellipse at 52% 56%, transparent 52%, rgba(2, 4, 3, .55) 100%);
+    }
+    .ambient-halo {
+      position: absolute; left: 50%; bottom: 111px; width: 160px; height: 240px; transform: translateX(-50%);
+      border-radius: 50% 50% 42% 42% / 68% 68% 32% 32%; opacity: calc(var(--glow) * .26); transition: opacity .8s;
+      background: linear-gradient(to top, color-mix(in srgb, var(--warm) 12%, transparent), transparent 74%);
+      filter: blur(30px);
+    }
+    .mist-layer { position: absolute; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; transform: translateZ(0); }
+    .mist-cloud {
+      position: absolute; left: 50%; bottom: 224px; width: 210px; height: 240px; margin-left: -105px;
+      border-radius: 50%; opacity: 0; filter: blur(13px);
+      background: radial-gradient(ellipse, rgba(255, 255, 255, .82), rgba(255, 255, 255, .2) 48%, transparent 72%);
+      will-change: transform, opacity;
+    }
+    .visual.running .mist-cloud { animation: cloudDrift 8s ease-in-out infinite; }
+    .mist-cloud:nth-child(2) { width: 260px; margin-left: -130px; animation-delay: -2.8s !important; }
+    .mist-cloud:nth-child(3) { width: 170px; margin-left: -85px; animation-delay: -5.4s !important; }
+    body[data-theme="night"] .mist-cloud { background: radial-gradient(ellipse, rgba(190, 207, 226, .22), rgba(165, 188, 210, .06) 50%, transparent 73%); }
+    @keyframes cloudDrift {
+      0% { opacity: 0; transform: translate(-30px, 35px) scale(.55); }
+      28% { opacity: .52; }
+      65% { opacity: .26; }
+      100% { opacity: 0; transform: translate(42px, -185px) scale(1.6); }
+    }
+    .word-particle {
+      position: absolute; left: var(--start-x); bottom: var(--start-y); white-space: nowrap;
+      font-family: "Songti SC", "STSong", SimSun, serif; font-size: 11px; font-weight: 500;
+      color: var(--word); text-shadow: 0 1px 1px var(--word-shadow), 0 0 5px var(--word-shadow), 0 0 14px color-mix(in srgb, var(--halo) 72%, transparent);
+      animation: wordFloat var(--duration) linear forwards;
+      will-change: transform, opacity;
+    }
+    .word-particle::before {
+      content: ""; position: absolute; left: 50%; top: 54%; transform: translate(-50%, -50%);
+      width: calc(100% + 32px); height: calc(100% + 26px); z-index: -1; border-radius: 50%; pointer-events: none;
+      background:
+        radial-gradient(circle, color-mix(in srgb, var(--halo) 40%, transparent), transparent 42%),
+        radial-gradient(circle, color-mix(in srgb, var(--halo) 14%, transparent), transparent 76%);
+      filter: blur(5px);
+    }
+    .word-particle.echo { --peak: .5; }
+    @keyframes wordFloat {
+      0% { opacity: 0; transform: translate3d(0, 8px, 0) scale(.86) rotate(var(--rotate)); }
+      8% { opacity: calc(var(--peak, 1) * .92); transform: translate3d(calc(var(--drift-x) * .02 + var(--sway) * .22), calc(var(--rise-height) * .22), 0) scale(.89) rotate(calc(var(--rotate) * 1.2)); }
+      20% { opacity: calc(var(--peak, 1) * .98); transform: translate3d(calc(var(--drift-x) * .04 - var(--sway) * .16), calc(var(--rise-height) * .5), 0) scale(.93) rotate(calc(var(--rotate) * -.7)); }
+      34% { opacity: calc(var(--peak, 1) * .97); transform: translate3d(calc(var(--drift-x) * .06 + var(--sway) * .48), calc(var(--rise-height) * .74), 0) scale(.96) rotate(calc(var(--rotate) * 1.3)); }
+      46% { opacity: calc(var(--peak, 1) * .96); transform: translate3d(calc(var(--drift-x) * .08 - var(--sway) * .24), calc(var(--rise-height) * .9), 0) scale(.98) rotate(calc(var(--rotate) * -.4)); }
+      56% { opacity: calc(var(--peak, 1) * .96); transform: translate3d(calc(var(--drift-x) * .11 + var(--sway) * .3), calc(var(--rise-height) * .97), 0) scale(1) rotate(calc(var(--rotate) * .8)); }
+      64% { opacity: calc(var(--peak, 1) * .96); transform: translate3d(calc(var(--drift-x) * .17 - var(--sway) * .12), calc(var(--rise-height) + 2px), 0) scale(1.01) rotate(calc(var(--rotate) * .6)); }
+      72% { opacity: calc(var(--peak, 1) * .95); transform: translate3d(calc(var(--drift-x) * .36 + var(--sway) * .16), calc(var(--rise-height) - 2px), 0) scale(1.03) rotate(calc(var(--rotate) * -.5)); }
+      78% { opacity: calc(var(--peak, 1) * .94); transform: translate3d(calc(var(--drift-x) * .62 - var(--sway) * .1), calc(var(--rise-height) + 3px), 0) scale(1.04) rotate(calc(var(--rotate) * .3)); }
+      82% { opacity: calc(var(--peak, 1) * .92); transform: translate3d(calc(var(--drift-x) * .84 + var(--sway) * .08), calc(var(--rise-height) + 4px), 0) scale(1.05) rotate(calc(var(--rotate) * -.3)); }
+      86% { opacity: calc(var(--peak, 1) * .9); transform: translate3d(calc(var(--drift-x) * 1 - var(--sway) * .05), calc(var(--rise-height) + 6px), 0) scale(1.06) rotate(calc(var(--rotate) * .2)); }
+      94% { opacity: calc(var(--peak, 1) * .74); transform: translate3d(calc(var(--drift-x) * 1.01 + var(--sway) * .04), calc(var(--rise-height) + 9px), 0) scale(1.07) rotate(calc(var(--rotate) * -.2)); }
+      100% { opacity: 0; transform: translate3d(calc(var(--drift-x) * 1.02), calc(var(--rise-height) + 11px), 0) scale(1.07) rotate(calc(var(--rotate) * -.2)); }
+    }
+
+    /* 立体雾化音响 */
+    .device {
+      position: absolute; left: 50%; bottom: 111px; width: 300px; height: 310px;
+      transform: translateX(-50%) scale(.28); transform-origin: bottom center; z-index: 4;
+      filter: drop-shadow(0 24px 16px rgba(31, 43, 33, .17)) drop-shadow(0 3px 5px rgba(31, 43, 33, .12));
+    }
+    .device-shadow {
+      position: absolute; left: 50%; bottom: -2px; width: 270px; height: 43px; transform: translateX(-50%);
+      border-radius: 50%; background: radial-gradient(ellipse, rgba(17, 28, 20, .38), transparent 70%); filter: blur(7px);
+    }
+    .speaker-shell {
+      position: absolute; left: 25px; bottom: 17px; width: 250px; height: 210px; overflow: hidden;
+      border-radius: 46% 46% 39% 39% / 13% 13% 19% 19%;
+      background: linear-gradient(90deg, var(--shell-dark), var(--shell-light) 21%, var(--shell-mid) 53%, var(--shell-dark));
+      box-shadow:
+        inset 8px 0 16px rgba(255, 255, 255, .16),
+        inset -10px -4px 20px rgba(0, 0, 0, .27),
+        inset 0 -8px 10px rgba(0, 0, 0, .2),
+        0 5px 0 var(--shell-edge);
+    }
+    .speaker-shell::before {
+      content: ""; position: absolute; inset: 0; opacity: .55;
+      background-image: radial-gradient(circle, var(--mesh) .8px, transparent .9px);
+      background-size: 4px 4px; mix-blend-mode: multiply;
+    }
+    .speaker-shell::after {
+      content: ""; position: absolute; left: 16px; top: 12px; bottom: 18px; width: 30px; border-radius: 50%;
+      background: linear-gradient(90deg, rgba(255, 255, 255, .18), transparent); filter: blur(3px);
+    }
+    .speaker-top {
+      position: absolute; left: 25px; bottom: 207px; width: 250px; height: 82px; z-index: 5;
+      border-radius: 50%; background: radial-gradient(ellipse at 42% 35%, var(--shell-light), var(--shell-mid) 58%, var(--shell-dark));
+      box-shadow: inset 0 2px 3px rgba(255, 255, 255, .32), inset 0 -5px 10px rgba(0, 0, 0, .2), 0 4px 5px rgba(0, 0, 0, .16);
+    }
+    .speaker-top::before {
+      content: ""; position: absolute; inset: 13px 25px; border-radius: 50%;
+      border: 1px solid color-mix(in srgb, var(--shell-edge) 50%, transparent);
+      box-shadow: inset 0 3px 12px rgba(0, 0, 0, .18), 0 1px rgba(255, 255, 255, .18);
+    }
+    .light-ring {
+      position: absolute; left: 34px; bottom: 205px; width: 232px; height: 56px; z-index: 4; border-radius: 50%;
+      border: 1px solid color-mix(in srgb, var(--warm) 45%, transparent); opacity: .22;
+      box-shadow: 0 0 5px color-mix(in srgb, var(--warm) 14%, transparent), inset 0 0 5px color-mix(in srgb, var(--warm) 10%, transparent);
+      transition: .6s;
+    }
+    .visual.running .light-ring { opacity: .55; box-shadow: 0 0 7px color-mix(in srgb, var(--warm) 22%, transparent), 0 0 16px color-mix(in srgb, var(--warm) 22%, transparent), inset 0 0 7px color-mix(in srgb, var(--warm) 14%, transparent); }
+    .mist-nozzle {
+      position: absolute; left: 50%; bottom: 252px; width: 66px; height: 15px; transform: translateX(-50%); z-index: 7;
+      border-radius: 50%; background: radial-gradient(ellipse, #263129, #0e1711 70%); opacity: .75;
+      box-shadow: 0 1px 0 rgba(255, 255, 255, .25), inset 0 2px 4px rgba(0, 0, 0, .7);
+    }
+    .device-brand {
+      position: absolute; left: 50%; bottom: 46px; transform: translateX(-50%); z-index: 3;
+      font-size: 7px; letter-spacing: .28em; color: color-mix(in srgb, var(--shell-edge) 75%, transparent); white-space: nowrap;
+    }
+    .device-title {
+      position: absolute; left: 50%; bottom: 76px; transform: translateX(-50%); z-index: 6;
+      max-width: 246px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      font-family: "Songti SC", "STSong", SimSun, serif; font-size: 31px; font-weight: 500; letter-spacing: .08em;
+      color: rgba(247, 244, 230, .92); text-shadow: 0 1px 0 rgba(10, 18, 13, .35), 0 0 8px rgba(255, 244, 214, .16);
+    }
+    .essence-window {
+      position: absolute; right: 37px; bottom: 57px; width: 10px; height: 78px; z-index: 3;
+      border-radius: 8px; overflow: hidden; border: 1px solid rgba(24, 37, 27, .3);
+      background: rgba(20, 33, 23, .2); box-shadow: inset 0 1px 3px rgba(0, 0, 0, .25), 0 1px rgba(255, 255, 255, .15);
+    }
+    .essence-window i {
+      position: absolute; left: 1px; right: 1px; bottom: 1px; height: calc((100% - 2px) * var(--fill)); border-radius: 6px;
+      background: linear-gradient(180deg, var(--warm), color-mix(in srgb, var(--warm) 55%, var(--accent))); transition: height .8s;
+      box-shadow: 0 0 7px color-mix(in srgb, var(--warm) 55%, transparent);
+    }
+    .device-dial {
+      position: absolute; right: 22px; bottom: 77px; width: 21px; height: 21px; z-index: 4; border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, var(--shell-light), var(--shell-dark));
+      border: 1px solid color-mix(in srgb, var(--shell-edge) 60%, transparent); box-shadow: 0 2px 4px rgba(0, 0, 0, .25);
+    }
+    .device-dial::after { content: ""; position: absolute; left: 50%; top: 3px; width: 1px; height: 5px; background: var(--warm); transform: translateX(-50%); }
+    .visual.running .device { animation: deviceBreathe 4.5s ease-in-out infinite; }
+    @keyframes deviceBreathe {
+      0%, 100% { transform: translateX(-50%) scale(.28) translateY(0); }
+      50% { transform: translateX(-50%) scale(.28) translateY(-2px); }
+    }
+
+    /* 控制栏 */
+    .controls {
+      position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 8;
+      display: flex; align-items: center; gap: 16px; padding: 8px 11px 8px 8px;
+      border: 1px solid var(--line); border-radius: 40px; background: var(--surface); backdrop-filter: blur(14px);
+      box-shadow: 0 10px 30px rgba(23, 36, 26, .09); white-space: nowrap;
+    }
+    .power-button {
+      width: 42px; height: 42px; border: 0; border-radius: 50%; cursor: pointer; display: grid; place-items: center;
+      background: var(--accent-dark); color: var(--surface-solid); transition: .25s;
+    }
+    body[data-theme="night"] .power-button { color: #1a261e; }
+    .power-button:hover { transform: scale(1.06); }
+    .power-button:active { transform: scale(.95); }
+    .power-button:not(.active) { background: var(--surface-soft); color: var(--ink); border: 1px solid var(--line); }
+    .power-button svg { width: 17px; height: 17px; }
+    .control-label { font-size: 10px; letter-spacing: .08em; min-width: 48px; }
+    .control-divider { width: 1px; height: 22px; background: var(--line); }
+    .mist-control { display: flex; align-items: center; gap: 8px; }
+    .speed-control { display: flex; align-items: center; gap: 8px; }
+    .mist-control label, .speed-control label { font-size: 8px; color: var(--muted); }
+    input[type="range"] { -webkit-appearance: none; appearance: none; width: 62px; height: 2px; border-radius: 2px; background: color-mix(in srgb, var(--accent) 25%, transparent); cursor: pointer; }
+    input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 10px; border-radius: 50%; background: var(--accent-dark); border: 2px solid var(--surface-solid); box-shadow: 0 1px 4px rgba(0, 0, 0, .2); }
+    input[type="range"]::-moz-range-thumb { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-dark); border: 2px solid var(--surface-solid); }
+    .icon-button { width: 29px; height: 29px; padding: 6px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; transition: .2s; }
+    .icon-button:hover, .icon-button.active { color: var(--ink); background: var(--surface-soft); }
+    .icon-button svg { width: 15px; height: 15px; display: block; }
+    .stage-footnote { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 7px; letter-spacing: .16em; color: var(--faint); z-index: 7; }
+
+    footer { display: none; }
+    .footer-center { font-family: "Songti SC", SimSun, serif; font-size: 10px; letter-spacing: .22em; }
+    .toast {
+      position: fixed; left: 50%; bottom: 28px; transform: translate(-50%, 18px); z-index: 60;
+      padding: 12px 20px; border-radius: 40px; background: rgba(31, 47, 36, .94); color: #f2f1e7;
+      font-size: 11px; letter-spacing: .06em; opacity: 0; pointer-events: none; transition: .35s; box-shadow: 0 12px 35px rgba(0, 0, 0, .22);
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    @media (max-width: 1120px) {
+      .app { width: 100%; }
+      .experience { grid-template-columns: 310px minmax(0, 1fr); }
+      /* 中窄屏底部空间紧张，状态与主题按钮回到右上 */
+      .header-actions { position: absolute; top: 21px; right: 18px; bottom: auto; }
+      .shelf { padding-left: 28px; padding-right: 22px; }
+      .book-info { padding-left: 28px; padding-right: 22px; }
+      .shelf h1 { font-size: 30px; }
+      .header-center { display: none; }
+      .device { transform: translateX(-50%) scale(.26); transform-origin: bottom center; }
+      .visual.running .device { animation: deviceBreatheSmall 4.5s ease-in-out infinite; }
+      @keyframes deviceBreatheSmall { 0%,100% { transform: translateX(-50%) scale(.26) translateY(0); } 50% { transform: translateX(-50%) scale(.26) translateY(-2px); } }
+    }
+    @media (max-width: 820px) {
+      .app { width: 100%; }
+      header { height: 78px; padding: 0 18px; position: absolute; }
+      .brand-name { font-size: 22px; }
+      .brand-mark { width: 34px; height: 34px; }
+      .header-status { display: none; }
+      .experience { height: auto; max-height: none; min-height: 100vh; display: flex; flex-direction: column; border-radius: 0; }
+      .experience::before { display: none; }
+      .shelf { padding: 92px 24px 8px; width: 100%; min-width: 0; overflow: visible; }
+      /* 手机端书架可折叠：收起后只留一行标题 + 当前书名 + 展开按钮 */
+      .shelf-toggle { display: grid; }
+      .shelf[data-collapsed="true"] { padding: 80px 18px 10px; }
+      .shelf[data-collapsed="true"] .shelf-body { display: none; }
+      .shelf[data-collapsed="true"] .shelf-current { display: block; }
+      .shelf[data-collapsed="true"] .shelf-toggle svg { transform: rotate(180deg); }
+      .shelf h1 { margin: 10px 0 6px; font-size: 26px; }
+      .shelf h1 br { display: none; }
+      .shelf-desc { margin-bottom: 16px; }
+      .book-list { display: flex; width: 100%; max-width: 100%; min-width: 0; gap: 8px; overflow-x: auto; padding-bottom: 8px; scroll-snap-type: x mandatory; }
+      .book-card { min-width: 205px; scroll-snap-align: start; }
+      .visual { order: 2; width: 100%; max-width: 100%; min-width: 0; height: 565px; border-left: 0; border-top: 1px solid var(--line); }
+      .book-info { order: 3; width: 100%; max-width: 100%; min-width: 0; padding: 26px 24px 30px; border-top: 1px solid var(--line); }
+      .quote-text { min-height: 0; }
+      .metrics { max-width: 430px; }
+      .device { bottom: 104px; transform: translateX(-50%) scale(.24); transform-origin: bottom center; }
+      .visual.running .device { animation: deviceBreatheMobile 4.5s ease-in-out infinite; }
+      @keyframes deviceBreatheMobile { 0%,100% { transform: translateX(-50%) scale(.24) translateY(0); } 50% { transform: translateX(-50%) scale(.24) translateY(-2px); } }
+      .mist-cloud { bottom: 216px; }
+      .ambient-halo { bottom: 104px; width: 140px; height: 220px; }
+      footer { height: 54px; }
+      .footer-center { display: none; }
+    }
+    @media (max-width: 480px) {
+      .theme-toggle { padding: 0 10px; }
+      .theme-toggle span { display: none; }
+      .shelf { padding: 88px 18px 7px; }
+      .book-info { padding: 24px 18px 27px; }
+      .visual { height: 530px; }
+      .device { bottom: 98px; transform: translateX(-50%) scale(.21); }
+      .visual.running .device { animation: deviceBreatheTiny 4.5s ease-in-out infinite; }
+      @keyframes deviceBreatheTiny { 0%,100% { transform: translateX(-50%) scale(.21) translateY(0); } 50% { transform: translateX(-50%) scale(.21) translateY(-2px); } }
+      .mist-cloud { bottom: 204px; }
+      .controls { gap: 8px; bottom: 27px; padding-left: 7px; padding-right: 9px; }
+      input[type="range"] { width: 42px; }
+      .control-label { min-width: 40px; }
+      .mist-control, .speed-control { gap: 5px; }
+      .current-title { font-size: 27px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body data-theme="day">
+  <div class="backend-warning" id="backendWarning" hidden>静态预览模式：书籍与进度不会保存。请停止旧的静态服务，运行 node server.js 后打开 http://localhost:4173</div>
+  <div class="app">
+    <header>
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true"></div>
+        <div><div class="brand-name">页间</div><div class="brand-en">FOLIO MIST</div></div>
+      </div>
+      <div class="header-actions">
+        <div class="header-status"><span class="status-dot"></span><span id="headerStatus">雾化器待机中</span></div>
+        <button class="theme-toggle" id="themeToggle" aria-label="切换夜色模式" aria-pressed="false">
+          <svg class="moon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.5 8.5 0 1 0 20.5 14.2Z"/></svg>
+          <svg class="sun-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>
+          <span id="themeLabel">夜色模式</span>
+        </button>
+      </div>
+    </header>
+
+    <main class="experience">
+      <aside class="shelf" id="shelf">
+        <div class="shelf-top">
+          <div class="eyebrow">01 / 选择一本书</div>
+          <span class="shelf-current" id="shelfCurrent">《小王子》</span>
+          <button class="shelf-toggle" id="shelfToggle" aria-expanded="true" aria-label="折叠书架">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 6-6 6 6"/></svg>
+          </button>
+        </div>
+        <div class="shelf-body" id="shelfBody">
+          <h1>今晚，<br>读哪一本书？</h1>
+          <p class="shelf-tagline">把读过的字，酿成此刻的空气</p>
+          <p class="shelf-desc">选一本书，让文字慢慢成为空气。<br>每一页，都有它独特的气息。</p>
+          <div class="book-list" id="bookList" role="listbox" aria-label="书籍列表"></div>
+          <details class="import-card" id="importCard">
+          <summary>02 / 导入书籍</summary>
+          <form class="import-form" id="importForm">
+            <input class="import-input" id="importTitle" type="text" maxlength="80" placeholder="书名" required />
+            <input class="import-input" id="importAuthor" type="text" maxlength="80" placeholder="作者（可选）" />
+            <textarea class="import-input" id="importContent" placeholder="粘贴书籍正文，或选择本地 TXT / Markdown / EPUB / PDF 文件。会按句号、问号等自动分句。"></textarea>
+            <input id="importFile" type="file" accept=".txt,.md,.epub,.pdf" hidden />
+            <div class="import-actions">
+              <button class="import-ghost" id="importFileButton" type="button">选择文件</button>
+              <button class="import-button" id="importSubmit" type="submit">导入并保存</button>
+            </div>
+            <p class="import-status" id="importStatus">支持 TXT / MD / EPUB / PDF，书库和进度保存到 data/library.json。</p>
+          </form>
+          </details>
+        </div>
+      </aside>
+
+      <section class="book-info" aria-label="当前书籍信息">
+        <div class="book-info-top"><span class="tiny-line"></span><span class="eyebrow">NOW DIFFUSING</span></div>
+        <h2 class="current-title" id="currentTitle">小王子</h2>
+        <p class="current-author" id="currentAuthor">安托万·德·圣-埃克苏佩里</p>
+        <p class="quote-text" id="quoteText">星星发亮，是为了让每一个人有一天都能找到属于自己的星星。</p>
+        <div class="quote-source" id="quoteSource">— 《小王子》</div>
+        <div class="metrics">
+          <div><div class="metric-label">剩余文字</div><div class="metric-value"><span id="wordCount">32,800</span><small>字</small></div></div>
+          <div><div class="metric-label">剩余页数</div><div class="metric-value"><span id="pageCount">320</span><small>页</small></div></div>
+          <div><div class="metric-label">雾化时长</div><div class="metric-value" id="timeCount">00:00</div></div>
+        </div>
+        <div class="remaining-head"><span>这本书的余温</span><span id="percentText">100%</span></div>
+        <div class="remaining-bar"><i id="remainingBar"></i></div>
+      </section>
+
+      <section class="visual" id="stage" aria-label="书籍雾化器">
+        <div class="ambient-halo"></div>
+        <div class="mist-layer" id="mistLayer" aria-hidden="true">
+          <div class="mist-cloud"></div><div class="mist-cloud"></div><div class="mist-cloud"></div>
+        </div>
+
+        <div class="device" aria-hidden="true">
+          <div class="device-shadow"></div>
+          <div class="speaker-shell"></div>
+          <div class="light-ring"></div>
+          <div class="speaker-top"></div>
+          <div class="mist-nozzle"></div>
+          <div class="essence-window"><i></i></div>
+          <div class="device-dial"></div>
+          <div class="device-title" id="deviceTitle">《小王子》</div>
+          <div class="device-brand">FOLIO · ACOUSTIC DIFFUSER</div>
+        </div>
+
+        <div class="controls">
+          <button class="power-button" id="powerButton" aria-label="开始雾化" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 3v9"/><path d="M6.4 5.8a8 8 0 1 0 11.2 0"/></svg>
+          </button>
+          <div class="control-label" id="controlLabel">开始雾化</div>
+          <div class="control-divider"></div>
+          <div class="mist-control">
+            <label for="mistRange">雾量</label>
+            <input id="mistRange" type="range" min="1" max="5" value="3" aria-label="雾量" />
+            <button class="icon-button" id="soundButton" aria-label="开启背景音乐" aria-pressed="false" title="背景音乐">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path id="soundWaves" d="m16 9 5 6m0-6-5 6"/></svg>
+            </button>
+          </div>
+          <div class="control-divider"></div>
+          <div class="speed-control">
+            <label for="speedRange">速度</label>
+            <input id="speedRange" type="range" min="1" max="5" value="2" aria-label="雾化速度" />
+          </div>
+        </div>
+        <div class="stage-footnote">轻触开关，让纸页开始呼吸</div>
+      </section>
+    </main>
+
+    <footer><span>FOLIO MIST © 2026</span><span class="footer-center">字里有香，页间有雾</span><span>DESIGNED FOR SLOW MOMENTS</span></footer>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+
+  <script>
+    // 这些是首次启动时的种子书；连接后端后，书库和阅读进度会改为读写 data/library.json。
+    let books = [
+      {
+        id: 'prince', title: '小王子', author: '安托万·德·圣-埃克苏佩里', cover: '#647a67', words: 32800, pages: 320,
+        source: '— 《小王子》', mood: '温柔 · 木质 · 微光',
+        quote: '星星发亮，是为了让每一个人有一天都能找到属于自己的星星。',
+        fragments: ['重要的东西用眼睛是看不见的', '你为你的玫瑰花费了时间', '使得你的玫瑰如此重要', '如果你驯养了我', '我们就彼此需要了', '每一个大人都曾经是小孩', '只是很少有人记得', '沙漠之所以美丽', '是因为某个角落藏着一口井', '只有用心才能看得清', '实质性的东西用眼睛看不见', '如果你下午四点钟来', '从三点钟起我就开始幸福', '时间越临近我就越幸福', '人在难过的时候总是喜欢日落', '那天我看了四十四次日落', '语言是误会的根源', '你要永远为你驯养的东西负责', '只有孩子们知道自己需要什么', '布娃娃就变成了很重要的东西', '真正重要的东西肉眼无法看见', '正因为你为玫瑰花费了时间', '才使玫瑰变得如此重要', '忙碌的人是没有时间仰望星空的']
+      },
+      {
+        id: 'moon', title: '月亮与六便士', author: '威廉·萨默塞特·毛姆', cover: '#a8875e', words: 28600, pages: 288,
+        source: '— 《月亮与六便士》', mood: '深邃 · 皮革 · 雪松',
+        quote: '满地都是六便士，他却抬头看见了月亮。',
+        fragments: ['满地都是六便士', '他却抬头看见了月亮', '我用尽了全力过着平凡的一生', '但我爱生活里的某些时刻', '当一个人被迫与世界隔绝', '他就会变得异常强大', '我们每个人都是孤独的', '孤独却像影子一样跟随我们', '真正纯粹的美藏在不起眼的地方', '有时候一个人必须离开', '才能找到真正的自己', '我承认我是生活的逃兵', '但我并不后悔', '我总觉得大多数人这样度过一生', '好像不大对劲儿', '我的心渴望一种更惊险的生活', '变迁和无法预知的刺激', '文明社会中的人戴着重重面具', '只有在艺术家那里看得到真实', '艺术是最热烈的情感宣泄', '它来自灵魂的深处', '作家更关心了解人性', '而不是判断人性', '我们每个人都是一座孤岛', '但海底的深处我们始终相连', '听从你的内心而不是别人的声音']
+      },
+      {
+        id: 'nightingale', title: '夜莺与玫瑰', author: '奥斯卡·王尔德', cover: '#885d63', words: 18400, pages: 208,
+        source: '— 《夜莺与玫瑰》', mood: '浪漫 · 玫瑰 · 绒雾',
+        quote: '我为你染红玫瑰，即使你从未看见。',
+        fragments: ['爱情是一件很玄妙的事情', '它来的时候你无法阻挡', '它走的时候你也无法挽留', '只要你对一个人有了感情', '你就会变得不像你自己', '我为你献上玫瑰', '用胸膛里最炽热的鲜血', '只愿你能明白我的爱', '世上最珍贵的东西', '往往是用生命换来的', '可我的花园里没有红玫瑰', '我只好悲伤地坐在那里', '你拿走我的红玫瑰吧', '我会为你付出一切', '真正的爱情总是伴随着痛苦', '可人们依然愿意飞蛾扑火', '因为我爱你', '所以我可以为你付出一切', '包括我珍贵的生命', '你看我为你染红了玫瑰', '可你却把它丢在了街上', '让车轮无情地碾过', '爱情究竟是何物', '让人如此痴迷如此沉醉', '夜莺用生命染红了玫瑰', '却没能换来爱情', '世界上最残酷的事', '莫过于用生命去换不爱自己的人']
+      },
+      {
+        id: 'birds', title: '飞鸟集', author: '拉宾德拉纳特·泰戈尔', cover: '#697957', words: 12600, pages: 176,
+        source: '— 《飞鸟集》', mood: '清新 · 绿叶 · 晨露',
+        quote: '使生如夏花之绚烂，死如秋叶之静美。',
+        fragments: ['生如夏花之绚烂', '死如秋叶之静美', '请留下你们的足印在我的文字里', '世界对着它的爱人揭下面具', '它变小了小如一首歌', '是大地的泪点使她的微笑青春', '无垠的沙漠追求一叶绿草的爱', '她摇摇头笑着飞开了', '如果你因失去太阳而流泪', '那么你也将失去群星', '有些看不见的手指', '正在我的心上弹着天籁', '静静地坐着吧我的心', '让世界自己寻路向你走来', '我们热泪涔涔然后彼此分开', '你微微地笑着不同我说什么话', '夜秘密地把花开放了', '却让白日去领受谢词', '你把房子盖得再好', '没有爱它仍然寒冷', '只管走过去不必逗留采花', '因为一路上花朵自会开放', '世界以痛吻我', '要我报之以歌', '只有流过血的手指', '才能弹出世间的绝唱', '静静的听我的心呀', '听那世界的低语']
+      }
+    ];
+    const builtinBooks = books;
+
+    const $ = (id) => document.getElementById(id);
+    let selectedIndex = 0;
+    let running = false;
+    let mistLevel = 3;
+    let speedLevel = 2;
+    let elapsed = 0;
+    let timer = null;
+    let audioContext = null;
+    let noiseGain = null;
+    let soundOn = false;
+    let toastTimer = null;
+    let backendConnected = false;
+    const progressTimers = new Map();
+
+    function getProgressPayload(book, selected = false) {
+      return { words: book.words, pages: book.pages, elapsed: book.elapsed, selected };
+    }
+
+    async function saveBookProgress(book, selected = false) {
+      if (!book) return false;
+      if (book === books[selectedIndex]) book.elapsed = elapsed;
+      try {
+        const response = await fetch(`/api/books/${encodeURIComponent(book.id)}/progress`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(getProgressPayload(book, selected))
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        backendConnected = true;
+        return true;
+      } catch (error) {
+        backendConnected = false;
+        return false;
+      }
+    }
+
+    function queueBookProgress(book) {
+      if (!book) return;
+      clearTimeout(progressTimers.get(book.id));
+      progressTimers.set(book.id, setTimeout(() => {
+        progressTimers.delete(book.id);
+        saveBookProgress(book, false);
+      }, 1200));
+    }
+
+    function normalizeBook(book) {
+      book.id = String(book.id || `book-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
+      book.title = String(book.title || '未命名书籍');
+      book.author = String(book.author || '佚名');
+      book.cover = String(book.cover || '#647a67');
+      book.source = String(book.source || `— 《${book.title}》`);
+      book.mood = String(book.mood || '私人书架 · 新雾');
+      book.fragments = Array.isArray(book.fragments) && book.fragments.length ? book.fragments.map(item => String(item)) : ['这本书还没有可雾化的文字'];
+      book.originalWords = Math.max(0, Math.round(Number(book.originalWords ?? book.words) || 0));
+      book.originalPages = Math.max(0, Math.round(Number(book.originalPages ?? book.pages) || 0));
+      if (!book.originalWords) { book.originalWords = Math.max(1, book.fragments.join('').length); }
+      if (!book.originalPages) { book.originalPages = Math.max(1, Math.ceil(book.originalWords / 240)); }
+      book.words = Math.min(book.originalWords, Math.max(0, Math.round(Number(book.words ?? book.originalWords) || 0)));
+      book.pages = Math.min(book.originalPages, Math.max(0, Math.round(Number(book.pages ?? book.originalPages) || 0)));
+      book.elapsed = Math.max(0, Math.round(Number(book.elapsed) || 0));
+      if (!book.quote) book.quote = book.fragments[0];
+      book.readingText = '';
+      book.sentenceStarts = [];
+      book.fragments.forEach(fragment => {
+        const cleanText = fragment.replace(/[，。、“”‘’！？；：,.!?;:\s]/g, '');
+        book.sentenceStarts.push({ start: book.readingText.length, text: fragment });
+        book.readingText += cleanText;
+      });
+      return book;
+    }
+
+    function renderLibrary() {
+      const escapeHtml = value => String(value).replace(/[&<>'"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' })[ch]);
+      $('bookList').innerHTML = books.map((book, i) => `
+        <button class="book-card ${i === selectedIndex ? 'active' : ''}" role="option" aria-selected="${i === selectedIndex}" data-index="${i}">
+          <div class="mini-cover cover-${(i % 4) + 1}"><span>${escapeHtml(book.title)}</span><i></i></div>
+          <div class="book-meta">
+            <div class="book-name">${escapeHtml(book.title)}</div>
+            <div class="book-author">${escapeHtml(book.author)}</div>
+            <div class="book-progress"><i id="progress-${book.id}" style="width:${book.words / book.originalWords * 100}%"></i></div>
+          </div>
+          <span class="card-arrow">↗</span>
+        </button>`).join('');
+      document.querySelectorAll('.book-card').forEach(card => card.addEventListener('click', () => selectBook(Number(card.dataset.index))));
+      // 选中书卡若在滚动区外（如刚导入的新书排在末尾），自动滚到可见位置
+      const activeCard = document.querySelector('.book-card.active');
+      if (activeCard) activeCard.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+
+    function selectBook(index) {
+      if (index === selectedIndex) return;
+      const previousBook = books[selectedIndex];
+      setRunning(false);
+      if (previousBook) saveBookProgress(previousBook, true);
+      selectedIndex = index;
+      const book = books[selectedIndex];
+      elapsed = Number(book.elapsed) || 0;
+      document.querySelectorAll('.word-particle').forEach(p => p.remove());
+      renderLibrary();
+      updateBook();
+      updateStats();
+      saveBookProgress(book, true);
+      showToast(`已放入《${book.title}》`);
+      // 手机端选完书自动收起书架，并把雾化舞台滚入视野
+      if (mobileShelfMq.matches) {
+        setShelfCollapsed(true);
+        $('stage').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    }
+
+    function updateBook() {
+      const book = books[selectedIndex];
+      $('stage').style.setProperty('--cover', book.cover);
+      $('currentTitle').textContent = book.title;
+      $('currentAuthor').textContent = book.author;
+      $('quoteText').textContent = book.quote;
+      $('quoteSource').textContent = book.source;
+      $('deviceTitle').textContent = `《${book.title}》`;
+      $('shelfCurrent').textContent = `《${book.title}》`;
+      const ratio = book.words / book.originalWords;
+      $('stage').style.setProperty('--fill', ratio);
+      $('stage').style.setProperty('--page-scale', Math.max(.18, ratio));
+    }
+
+    function updateStats() {
+      const book = books[selectedIndex];
+      const ratio = book.words / book.originalWords;
+      $('wordCount').textContent = book.words.toLocaleString('zh-CN');
+      $('pageCount').textContent = Math.ceil(book.pages);
+      $('percentText').textContent = Math.round(ratio * 100) + '%';
+      $('remainingBar').style.width = ratio * 100 + '%';
+      $('stage').style.setProperty('--fill', ratio);
+      const min = String(Math.floor(elapsed / 60)).padStart(2, '0');
+      const sec = String(elapsed % 60).padStart(2, '0');
+      $('timeCount').textContent = `${min}:${sec}`;
+      const progress = document.getElementById('progress-' + book.id);
+      if (progress) progress.style.width = ratio * 100 + '%';
+    }
+
+    function setRunning(value) {
+      const book = books[selectedIndex];
+      if (value && book.words <= 0) { showToast('这本书已经完全化作雾气了'); return; }
+      running = value;
+      clearTimeout(timer);
+      $('stage').classList.toggle('running', running);
+      $('powerButton').classList.toggle('active', running);
+      $('powerButton').setAttribute('aria-pressed', String(running));
+      $('powerButton').setAttribute('aria-label', running ? '暂停雾化' : '开始雾化');
+      $('controlLabel').textContent = running ? '正在雾化' : (book.words === book.originalWords ? '开始雾化' : '继续雾化');
+      $('headerStatus').textContent = running ? '雾化器运行中' : '雾化器待机中';
+      $('stage').style.setProperty('--glow', running ? '.95' : '.2');
+      if (running) {
+        spawnWord();
+        // 开场先撒一圈回声字，不用等烟柱慢慢堆起来
+        for (let i = 0; i < 8; i++) setTimeout(spawnEcho, 260 + i * 320);
+      }
+    }
+
+    function getSpawnInterval() {
+      const base = 430 - speedLevel * 35 + (5 - mistLevel) * 20;
+      return base * (.86 + Math.random() * .3);
+    }
+
+    function spawnWord() {
+      if (!running) return;
+      const book = books[selectedIndex];
+      if (book.words <= 0) { finishBook(); return; }
+      const consumed = book.originalWords - book.words;
+      const position = consumed % book.readingText.length;
+      const sentence = [...book.sentenceStarts].reverse().find(item => position >= item.start);
+      book.words = Math.max(0, book.words - 1);
+      book.pages = Math.max(0, book.originalPages * book.words / book.originalWords);
+      const particle = document.createElement('span');
+      particle.className = 'word-particle';
+      particle.textContent = book.readingText[position];
+      const stageWidth = $('stage').clientWidth;
+      const stageHeight = $('stage').clientHeight;
+      const fontSize = 9.5 + Math.random() * 3;
+      const lane = consumed % 5;
+      const isSideWord = lane !== 2;
+      const capLayer = consumed % 3;
+      const duration = 25 + Math.random() * 6 - (speedLevel - 1) * .8 + (lane === 0 || lane === 4 ? 9 : (lane === 1 || lane === 3 ? 5 : 0));
+      const startX = 47 + Math.random() * 6;
+      // 手机端机器缩小（.21~.24），喷嘴位置比桌面端低，起始高度随之调整
+      const startY = (mobileShelfMq.matches ? 150 : 178) + Math.random() * 18;
+      const startXPixel = stageWidth * startX / 100;
+      const edgeMargin = 26 + Math.random() * 24;
+      const laneTargets = [
+        edgeMargin,
+        stageWidth * (.08 + Math.random() * .08),
+        stageWidth * (.38 + Math.random() * .24),
+        stageWidth * (.84 + Math.random() * .08),
+        stageWidth - edgeMargin
+      ];
+      const targetX = laneTargets[lane];
+      const driftX = targetX - startXPixel;
+      const sway = (Math.random() < .5 ? -1 : 1) * (13 + Math.random() * 24);
+      const capTopGap = 48 + capLayer * 18 + Math.random() * 10;
+      const riseHeight = -(stageHeight - startY - capTopGap);
+      particle.style.cssText = `font-size:${fontSize}px;--duration:${duration}s;--start-x:${startX}%;--start-y:${startY}px;--drift-x:${driftX}px;--sway:${sway}px;--rise-height:${riseHeight}px;--rotate:${(Math.random() - .5) * 10}deg;`;
+      $('mistLayer').appendChild(particle);
+      setTimeout(() => particle.remove(), duration * 1000);
+      if (book.words <= 0) finishBook();
+      updateStats();
+      queueBookProgress(book);
+      if ($('quoteText').textContent !== sentence.text) {
+        $('quoteText').style.opacity = '0';
+        setTimeout(() => {
+          $('quoteText').textContent = sentence.text;
+          $('quoteText').style.opacity = '1';
+        }, 300);
+      }
+      if (running && book.words > 0) {
+        timer = setTimeout(spawnWord, getSpawnInterval());
+        // 回声字：额外飘一层不消耗字数的淡字，让满屏更密
+        if (Math.random() < .8) setTimeout(() => spawnEcho(), 120 + Math.random() * 280);
+      }
+    }
+
+    // 回声字：不消耗书内字数、不计进度，只负责把整个舞台填得更满
+    function spawnEcho() {
+      if (!running) return;
+      const book = books[selectedIndex];
+      if (!book || !book.readingText || book.readingText.length === 0) return;
+      const cursor = Math.max(0, book.originalWords - book.words);
+      const position = Math.floor(Math.max(0, cursor + (Math.random() * 90 - 45))) % book.readingText.length;
+      const particle = document.createElement('span');
+      particle.className = 'word-particle echo';
+      particle.textContent = book.readingText[position];
+      const stageWidth = $('stage').clientWidth;
+      const stageHeight = $('stage').clientHeight;
+      const fontSize = 8.5 + Math.random() * 2.5;
+      // 哪空补哪：回声字优先去两侧，中央烟柱已经很密
+      const lane = Math.random() < .25 ? 2 : (Math.random() < .5 ? (Math.random() < .5 ? 0 : 1) : (Math.random() < .5 ? 3 : 4));
+      const duration = 36 + Math.random() * 10 - (speedLevel - 1) * .8 + (lane === 0 || lane === 4 ? 9 : (lane === 1 || lane === 3 ? 5 : 0));
+      const startX = 47 + Math.random() * 6;
+      // 手机端机器缩小（.21~.24），喷嘴位置比桌面端低，起始高度随之调整
+      const startY = (mobileShelfMq.matches ? 150 : 178) + Math.random() * 18;
+      const startXPixel = stageWidth * startX / 100;
+      const edgeMargin = 26 + Math.random() * 24;
+      const laneTargets = [
+        edgeMargin,
+        stageWidth * (.08 + Math.random() * .08),
+        stageWidth * (.38 + Math.random() * .24),
+        stageWidth * (.84 + Math.random() * .08),
+        stageWidth - edgeMargin
+      ];
+      const targetX = laneTargets[lane];
+      const driftX = targetX - startXPixel;
+      const sway = (Math.random() < .5 ? -1 : 1) * (13 + Math.random() * 24);
+      const capTopGap = 48 + Math.floor(Math.random() * 3) * 18 + Math.random() * 10;
+      const riseHeight = -(stageHeight - startY - capTopGap);
+      particle.style.cssText = `font-size:${fontSize}px;--duration:${duration}s;--start-x:${startX}%;--start-y:${startY}px;--drift-x:${driftX}px;--sway:${sway}px;--rise-height:${riseHeight}px;--rotate:${(Math.random() - .5) * 10}deg;`;
+      $('mistLayer').appendChild(particle);
+      setTimeout(() => particle.remove(), duration * 1000);
+    }
+
+    function finishBook() {
+      setRunning(false);
+      const book = books[selectedIndex];
+      saveBookProgress(book, true);
+      $('headerStatus').textContent = '本书雾化完成';
+      $('controlLabel').textContent = '雾化完成';
+      showToast(`《${books[selectedIndex].title}》已完全雾化`);
+    }
+
+    function resetBook() {
+      setRunning(false);
+      const book = books[selectedIndex];
+      book.words = book.originalWords;
+      book.pages = book.originalPages;
+      book.elapsed = 0;
+      elapsed = 0;
+      document.querySelectorAll('.word-particle').forEach(p => p.remove());
+      saveBookProgress(book, true);
+      $('controlLabel').textContent = '开始雾化';
+      updateBook();
+      updateStats();
+      showToast(`《${book.title}》已重新装满`);
+    }
+
+    function setTheme(theme) {
+      document.documentElement.dataset.theme = theme;
+      document.body.dataset.theme = theme;
+      const night = theme === 'night';
+      $('themeLabel').textContent = night ? '日间模式' : '夜色模式';
+      $('themeToggle').setAttribute('aria-pressed', String(night));
+      $('themeToggle').setAttribute('aria-label', night ? '切换日间模式' : '切换夜色模式');
+      document.querySelector('meta[name="theme-color"]').content = night ? '#0e1512' : '#e9e7de';
+      try { localStorage.setItem('folio-theme', theme); } catch (e) {}
+    }
+
+    function showToast(message) {
+      $('toast').textContent = message;
+      $('toast').classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => $('toast').classList.remove('show'), 2400);
+    }
+
+    // 舒缓阅读背景音乐：全部由 Web Audio 实时合成，不依赖任何外部音频文件。
+    // 组成：暖和弦垫底（缓慢渐变交叉淡化）+ 稀疏的五声音阶钢琴式点缀 + 极低音量的空气噪声。
+    const CHORD_PROGRESSION = [
+      [87.31, 130.81, 164.81, 220],    // Fmaj7
+      [110.00, 164.81, 196.00, 261.63],// Am7
+      [73.42, 110.00, 130.81, 174.61], // Dm7
+      [98.00, 146.83, 220.00, 293.66]  // Gadd9
+    ];
+    const MELODY_NOTES = [440, 523.25, 587.33, 659.25, 783.99, 880]; // A 五声音阶
+    let musicMaster = null;
+    let musicDelay = null;
+    let padTimer = null;
+    let noteTimer = null;
+    let chordIndex = 0;
+
+    function buildMusicEngine() {
+      const ctx = audioContext;
+      musicMaster = ctx.createGain();
+      musicMaster.gain.value = 0;
+      musicMaster.connect(ctx.destination);
+
+      // 反馈延迟模拟小房间混响，让点缀音符有余韵
+      musicDelay = ctx.createDelay(2);
+      musicDelay.delayTime.value = .42;
+      const feedback = ctx.createGain();
+      feedback.gain.value = .34;
+      const delayTone = ctx.createBiquadFilter();
+      delayTone.type = 'lowpass';
+      delayTone.frequency.value = 1600;
+      musicDelay.connect(delayTone).connect(feedback).connect(musicDelay);
+      const delayOut = ctx.createGain();
+      delayOut.gain.value = .5;
+      musicDelay.connect(delayOut).connect(musicMaster);
+
+      // 极低音量的暖噪声垫底，像阅读时房间里的空气声
+      const bufferSize = ctx.sampleRate * 3;
+      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < bufferSize; i++) {
+        const white = Math.random() * 2 - 1;
+        last = (last + .02 * white) / 1.02;
+        data[i] = last * 3.5;
+      }
+      const noiseSource = ctx.createBufferSource();
+      noiseSource.buffer = buffer;
+      noiseSource.loop = true;
+      const noiseTone = ctx.createBiquadFilter();
+      noiseTone.type = 'lowpass';
+      noiseTone.frequency.value = 500;
+      noiseGain = ctx.createGain();
+      noiseGain.gain.value = .05;
+      noiseSource.connect(noiseTone).connect(noiseGain).connect(musicMaster);
+      noiseSource.start();
+    }
+
+    function playChord(frequencies, hold) {
+      const ctx = audioContext;
+      const now = ctx.currentTime;
+      for (const freq of frequencies) {
+        const osc = ctx.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        // 轻微失谐让和弦更温暖，避免纯电子感
+        osc.detune.value = (Math.random() - .5) * 7;
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0, now);
+        gain.gain.linearRampToValueAtTime(.045, now + 3.5);
+        gain.gain.setValueAtTime(.045, now + hold - 3.5);
+        gain.gain.linearRampToValueAtTime(0, now + hold + 1.5);
+        const tone = ctx.createBiquadFilter();
+        tone.type = 'lowpass';
+        tone.frequency.value = 900;
+        osc.connect(gain).connect(tone).connect(musicMaster);
+        osc.start(now);
+        osc.stop(now + hold + 1.6);
+      }
+    }
+
+    function schedulePad() {
+      if (!soundOn) return;
+      playChord(CHORD_PROGRESSION[chordIndex % CHORD_PROGRESSION.length], 10.5);
+      chordIndex++;
+      padTimer = setTimeout(schedulePad, 9200);
+    }
+
+    function playNote(freq) {
+      const ctx = audioContext;
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.value = freq;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0, now);
+      gain.gain.linearRampToValueAtTime(.06, now + .03);
+      gain.gain.exponentialRampToValueAtTime(.0001, now + 3.8);
+      osc.connect(gain);
+      gain.connect(musicMaster);
+      gain.connect(musicDelay);
+      osc.start(now);
+      osc.stop(now + 4);
+    }
+
+    function scheduleNote() {
+      if (!soundOn) return;
+      // 不是每个节拍都响，留出安静间隙更像阅读氛围
+      if (Math.random() < .78) playNote(MELODY_NOTES[Math.floor(Math.random() * MELODY_NOTES.length)]);
+      noteTimer = setTimeout(scheduleNote, 1800 + Math.random() * 3600);
+    }
+
+    async function toggleSound() {
+      if (!audioContext) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) { showToast('当前浏览器不支持背景音乐'); return; }
+        audioContext = new AudioCtx();
+        buildMusicEngine();
+      }
+      await audioContext.resume();
+      soundOn = !soundOn;
+      const now = audioContext.currentTime;
+      musicMaster.gain.cancelScheduledValues(now);
+      musicMaster.gain.setValueAtTime(musicMaster.gain.value, now);
+      musicMaster.gain.linearRampToValueAtTime(soundOn ? .9 : 0, now + (soundOn ? 2.5 : .8));
+      if (soundOn) {
+        chordIndex = 0;
+        schedulePad();
+        noteTimer = setTimeout(scheduleNote, 1200);
+      } else {
+        clearTimeout(padTimer);
+        clearTimeout(noteTimer);
+      }
+      $('soundButton').classList.toggle('active', soundOn);
+      $('soundButton').setAttribute('aria-pressed', String(soundOn));
+      $('soundButton').setAttribute('aria-label', soundOn ? '关闭背景音乐' : '开启背景音乐');
+      $('soundWaves').setAttribute('d', soundOn ? 'M15.5 8.5a5 5 0 0 1 0 7m3-10a9 9 0 0 1 0 13' : 'm16 9 5 6m0-6-5 6');
+      showToast(soundOn ? '背景音乐已开启' : '背景音乐已关闭');
+    }
+
+    $('powerButton').addEventListener('click', () => setRunning(!running));
+    $('soundButton').addEventListener('click', toggleSound);
+    $('themeToggle').addEventListener('click', () => setTheme(document.body.dataset.theme === 'night' ? 'day' : 'night'));
+    let importedFile = null;
+
+    $('importForm').addEventListener('submit', importBook);
+    $('importFileButton').addEventListener('click', () => $('importFile').click());
+    $('importFile').addEventListener('change', async (event) => {
+      const file = event.target.files[0];
+      if (!file) return;
+      const status = $('importStatus');
+
+      if (/\.(txt|md|markdown)$/i.test(file.name)) {
+        importedFile = null;
+        const text = await file.text();
+        $('importContent').value = text;
+        $('importContent').readOnly = false;
+        if (!$('importTitle').value.trim()) {
+          $('importTitle').value = file.name.replace(/\.(txt|md|markdown)$/i, '');
+        }
+        status.textContent = `已读取 ${file.name}，共 ${text.length.toLocaleString('zh-CN')} 个字符。`;
+      } else if (/\.(epub|pdf)$/i.test(file.name)) {
+        importedFile = file;
+        $('importContent').value = '';
+        $('importContent').readOnly = true;
+        $('importContent').placeholder = 'EPUB / PDF 由后端解析，无需粘贴正文。';
+        if (!$('importTitle').value.trim()) {
+          $('importTitle').value = file.name.replace(/\.(epub|pdf)$/i, '');
+        }
+        status.textContent = `已选择 ${file.name}（${(file.size / 1024 / 1024).toFixed(2)} MB），提交时由后端解析。`;
+      } else {
+        importedFile = null;
+        status.textContent = '不支持的文件格式，请选择 TXT / MD / EPUB / PDF。';
+        event.target.value = '';
+      }
+    });
+    $('mistRange').addEventListener('input', (e) => {
+      mistLevel = Number(e.target.value);
+      if (running) { clearTimeout(timer); timer = setTimeout(spawnWord, getSpawnInterval()); }
+    });
+    $('speedRange').addEventListener('input', (e) => {
+      speedLevel = Number(e.target.value);
+      if (running) { clearTimeout(timer); timer = setTimeout(spawnWord, getSpawnInterval()); }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && e.target === document.body) { e.preventDefault(); setRunning(!running); }
+    });
+
+    // 手机端书架折叠：≤820px 默认收起，只留一行标题；展开后可看到书单和导入面板
+    const mobileShelfMq = window.matchMedia('(max-width: 820px)');
+    const shelfEl = $('shelf');
+    function setShelfCollapsed(collapsed) {
+      shelfEl.setAttribute('data-collapsed', String(collapsed));
+      $('shelfToggle').setAttribute('aria-expanded', String(!collapsed));
+      $('shelfToggle').setAttribute('aria-label', collapsed ? '展开书架' : '折叠书架');
+    }
+    $('shelfToggle').addEventListener('click', () => {
+      setShelfCollapsed(shelfEl.getAttribute('data-collapsed') !== 'true');
+    });
+    const syncShelfDefault = () => setShelfCollapsed(mobileShelfMq.matches);
+    if (mobileShelfMq.addEventListener) mobileShelfMq.addEventListener('change', syncShelfDefault);
+    else mobileShelfMq.addListener(syncShelfDefault);
+    syncShelfDefault();
+    setInterval(() => {
+      if (running) {
+        const book = books[selectedIndex];
+        elapsed++;
+        book.elapsed = elapsed;
+        updateStats();
+        queueBookProgress(book);
+      }
+    }, 1000);
+
+    window.addEventListener('beforeunload', () => {
+      const book = books[selectedIndex];
+      if (!book) return;
+      const payload = JSON.stringify(getProgressPayload(book, true));
+      // keepalive fetch 能发 PATCH；sendBeacon 只能 POST（后端两种都接受）作兑底。
+      try {
+        fetch(`/api/books/${encodeURIComponent(book.id)}/progress`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: payload,
+          keepalive: true
+        }).catch(() => {});
+      } catch (e) {
+        navigator.sendBeacon(`/api/books/${encodeURIComponent(book.id)}/progress`, new Blob([payload], { type: 'text/plain;charset=UTF-8' }));
+      }
+    });
+
+    async function loadLibrary() {
+      let payload = null;
+      try {
+        const response = await fetch('/api/library', { cache: 'no-store' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        payload = await response.json();
+        backendConnected = true;
+      } catch (error) {
+        payload = null;
+      }
+
+      if (payload && Array.isArray(payload.books) && payload.books.length) {
+        books = payload.books;
+      } else if (payload) {
+        try {
+          const response = await fetch('/api/library/seed', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ books: builtinBooks, selectedId: builtinBooks[0].id })
+          });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          payload = await response.json();
+          books = payload.books;
+        } catch (error) {
+          payload = null;
+        }
+      }
+
+      if (!Array.isArray(books) || !books.length) books = builtinBooks;
+      books.forEach(normalizeBook);
+      const savedIndex = payload && payload.selectedId
+        ? books.findIndex(book => book.id === payload.selectedId)
+        : -1;
+      selectedIndex = savedIndex >= 0 ? savedIndex : 0;
+      elapsed = Number(books[selectedIndex].elapsed) || 0;
+      renderLibrary();
+      updateBook();
+      updateStats();
+      if (!backendConnected) {
+        $('importStatus').textContent = '静态预览模式：无法导入或保存。请运行 node server.js 并打开 http://localhost:4173。';
+        $('backendWarning').hidden = false;
+      }
+    }
+
+    async function importBook(event) {
+      event.preventDefault();
+      const button = $('importSubmit');
+      const status = $('importStatus');
+      const title = $('importTitle').value.trim();
+      const content = $('importContent').value.trim();
+      if (!title || (!content && !importedFile)) return;
+      button.disabled = true;
+      status.textContent = importedFile ? `正在解析 ${importedFile.name}...` : '正在导入...';
+      try {
+        let response;
+        if (importedFile) {
+          const form = new FormData();
+          form.append('title', title);
+          form.append('author', $('importAuthor').value.trim());
+          form.append('book', importedFile, importedFile.name);
+          response = await fetch('/api/books/import', { method: 'POST', body: form });
+        } else {
+          response = await fetch('/api/books', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ title, author: $('importAuthor').value.trim(), content })
+          });
+        }
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.message || `HTTP ${response.status}`);
+        books.push(normalizeBook(result));
+        renderLibrary();
+        selectBook(books.length - 1);
+        $('importCard').open = false;
+        $('importForm').reset();
+        importedFile = null;
+        $('importContent').readOnly = false;
+        $('importContent').placeholder = '粘贴书籍正文，或选择本地 TXT / Markdown / EPUB / PDF 文件。会按句号、问号等自动分句。';
+        status.textContent = '已导入并保存到书库。';
+      } catch (error) {
+        status.textContent = `导入失败：${error.message}`;
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    let savedTheme = 'day';
+    try { savedTheme = localStorage.getItem('folio-theme') || 'day'; } catch (e) {}
+    setTheme(savedTheme);
+    loadLibrary();
+  </script>
+</body>
+</html>

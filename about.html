@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23e9e7de'/%3E%3Ccircle cx='16' cy='16' r='10' fill='none' stroke='%23647a67' stroke-width='1.4'/%3E%3Cellipse cx='16' cy='16' rx='4.2' ry='8' fill='none' stroke='%23647a67' stroke-width='1.1' transform='rotate(28 16 16)'/%3E%3Cellipse cx='16' cy='16' rx='8' ry='4.2' fill='none' stroke='%23647a67' stroke-width='1.1' transform='rotate(28 16 16)'/%3E%3C/svg%3E" />
+  <meta name="theme-color" content="#e9e7de" />
+  <title>关于 · 页间 Folio Mist</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #e9e7de;
+      --surface: rgba(248, 247, 241, .72);
+      --surface-solid: #f5f3ec;
+      --surface-soft: rgba(255, 255, 255, .44);
+      --ink: #26362d;
+      --muted: #7b857b;
+      --faint: #a1a79d;
+      --line: rgba(49, 67, 54, .12);
+      --accent: #647a67;
+      --accent-dark: #3f5845;
+      --word: #2f4b38;
+      --word-shadow: rgba(255, 255, 255, .96);
+      /* 日间光圈用深墨绿：亮纸上像墨滴洇开的晕圈 */
+      --halo: rgba(47, 75, 56, .5);
+      --warm: #e5bd78;
+    }
+
+    :root[data-theme="night"], body[data-theme="night"] {
+      color-scheme: dark;
+      --bg: #090e0b;
+      --surface: #111813;
+      --surface-solid: #0e1410;
+      --surface-soft: rgba(210, 231, 214, .05);
+      --ink: #e9eee8;
+      --muted: #93a29a;
+      --faint: #617066;
+      --line: rgba(216, 232, 222, .1);
+      --accent: #87a08e;
+      --accent-dark: #c7dbcd;
+      --word: #f2f1e3;
+      --word-shadow: rgba(3, 7, 5, .92);
+      --halo: rgba(203, 223, 208, .68);
+      --warm: #f0c887;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { min-height: 100%; }
+    html { scrollbar-width: none; background: var(--bg); transition: background .7s; }
+    html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+      /* 日间背景：亮纸白上亮下沉，右上只留一抹暖白天光，干净通透 */
+      background:
+        radial-gradient(ellipse at 86% 3%, rgba(255, 253, 246, .85), transparent 34%),
+        radial-gradient(ellipse at 6% 102%, rgba(158, 179, 154, .09), transparent 40%),
+        linear-gradient(170deg, #f4f2ec, #e7e5da 84%);
+      overflow-x: hidden;
+      transition: background .7s, color .5s;
+    }
+    /* 夜间背景：顶部冷月光 + 右下雾化器暖光，深夜房间氛围 */
+    body[data-theme="night"] {
+      background:
+        radial-gradient(ellipse at 78% 92%, rgba(240, 200, 135, .06), transparent 42%),
+        radial-gradient(ellipse at 12% 6%, rgba(151, 181, 158, .055), transparent 48%),
+        var(--bg);
+    }
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      pointer-events: none;
+      opacity: .12;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.35'/%3E%3C/svg%3E");
+      mix-blend-mode: soft-light;
+    }
+    button, a { font: inherit; }
+
+    /* 顶部导航 */
+    header {
+      position: relative; z-index: 10;
+      padding: 26px clamp(24px, 5vw, 72px);
+      display: flex; align-items: center; justify-content: space-between; gap: 20px;
+    }
+    .brand { display: flex; align-items: center; gap: 13px; }
+    .brand-mark {
+      width: 39px; height: 39px; border: 1px solid var(--accent); border-radius: 50%;
+      position: relative; opacity: .9; flex-shrink: 0;
+    }
+    .brand-mark::before, .brand-mark::after {
+      content: ""; position: absolute; left: 50%; top: 50%; border: 1px solid var(--accent); border-radius: 50%;
+    }
+    .brand-mark::before { width: 13px; height: 24px; transform: translate(-50%, -50%) rotate(28deg); }
+    .brand-mark::after { width: 24px; height: 13px; transform: translate(-50%, -50%) rotate(28deg); }
+    .brand-name { font-family: "Songti SC", SimSun, serif; font-size: 25px; letter-spacing: .22em; line-height: 1; }
+    .brand-en { margin-top: 6px; font-size: 8px; letter-spacing: .32em; color: var(--muted); }
+    .header-actions { display: flex; align-items: center; gap: 12px; }
+    .header-link {
+      height: 36px; padding: 0 15px; border: 1px solid var(--line); border-radius: 30px;
+      background: var(--surface-soft); color: var(--ink); text-decoration: none;
+      display: flex; align-items: center; gap: 7px; cursor: pointer;
+      font-size: 10px; letter-spacing: .08em; transition: .25s;
+    }
+    .header-link:hover { background: var(--surface); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+    .header-link svg { width: 14px; height: 14px; }
+    .theme-toggle {
+      height: 36px; padding: 0 13px; border: 1px solid var(--line); border-radius: 30px;
+      background: var(--surface-soft); display: flex; align-items: center; gap: 8px; cursor: pointer;
+      font-size: 10px; letter-spacing: .08em; transition: .25s;
+    }
+    .theme-toggle:hover { background: var(--surface); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+    .theme-toggle svg { width: 14px; height: 14px; }
+    .sun-icon { display: none; }
+    body[data-theme="night"] .sun-icon { display: block; }
+    body[data-theme="night"] .moon-icon { display: none; }
+
+    /* 主体：书页式窄栏 */
+    .about {
+      position: relative; z-index: 1;
+      max-width: 860px; margin: 0 auto;
+      padding: clamp(20px, 4vw, 56px) clamp(22px, 5vw, 56px) 90px;
+    }
+
+    /* 顶部一缕缓雾装饰：几个模糊圆慢慢上浮，只动 transform/opacity */
+    .about-mist { position: absolute; inset: 0 0 auto 0; height: 420px; pointer-events: none; overflow: hidden; z-index: 0; }
+    .about-mist i {
+      position: absolute; bottom: -80px; border-radius: 50%; filter: blur(26px); opacity: 0;
+      background: radial-gradient(ellipse, rgba(255, 255, 255, .8), rgba(255, 255, 255, .18) 50%, transparent 74%);
+      animation: mistRise 16s ease-in-out infinite;
+      will-change: transform, opacity;
+    }
+    .about-mist i:nth-child(1) { left: 30%; width: 180px; height: 130px; animation-delay: 0s; }
+    .about-mist i:nth-child(2) { left: 52%; width: 140px; height: 110px; animation-delay: -6s; }
+    .about-mist i:nth-child(3) { left: 18%; width: 120px; height: 96px; animation-delay: -11s; }
+    body[data-theme="night"] .about-mist i {
+      background: radial-gradient(ellipse, rgba(190, 207, 226, .2), rgba(165, 188, 210, .06) 50%, transparent 74%);
+    }
+    @keyframes mistRise {
+      0% { opacity: 0; transform: translateY(40px) scale(.7); }
+      30% { opacity: .5; }
+      70% { opacity: .22; }
+      100% { opacity: 0; transform: translateY(-260px) scale(1.35); }
+    }
+
+    .hero { position: relative; z-index: 1; padding: clamp(28px, 6vw, 72px) 0 clamp(26px, 4vw, 48px); }
+    .eyebrow { font-size: 9px; letter-spacing: .25em; color: var(--muted); }
+    .hero h1 {
+      margin: 18px 0 14px;
+      font-family: "Songti SC", SimSun, serif;
+      font-size: clamp(34px, 6vw, 56px); line-height: 1.3; font-weight: 500; letter-spacing: .08em;
+    }
+    .hero-desc { margin: 0; max-width: 560px; font-size: 12.5px; line-height: 2; color: var(--muted); letter-spacing: .05em; }
+    .hero-meta { margin-top: 26px; display: flex; flex-wrap: wrap; gap: 9px; }
+    .hero-meta span {
+      padding: 6px 13px; border: 1px solid var(--line); border-radius: 20px;
+      background: var(--surface-soft); font-size: 9px; letter-spacing: .14em; color: var(--muted);
+    }
+
+    section.block { position: relative; z-index: 1; margin-top: clamp(34px, 5vw, 60px); }
+    .block-head { display: flex; align-items: baseline; gap: 14px; margin-bottom: 20px; }
+    .block-index { font-family: Georgia, "Times New Roman", serif; font-size: 11px; color: var(--accent); letter-spacing: .1em; }
+    .block-head h2 {
+      margin: 0; font-family: "Songti SC", SimSun, serif;
+      font-size: 20px; font-weight: 500; letter-spacing: .1em;
+    }
+    .block-head::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+
+    /* 概念陈述 */
+    .concept {
+      padding: 26px 28px; border: 1px solid var(--line); border-radius: 18px;
+      background: var(--surface); box-shadow: 0 14px 40px rgba(31, 44, 34, .05);
+    }
+    .concept p { margin: 0 0 12px; font-family: "Songti SC", SimSun, serif; font-size: 14.5px; line-height: 2.1; letter-spacing: .06em; }
+    .concept p:last-child { margin-bottom: 0; }
+    .concept em { font-style: normal; color: var(--accent-dark); }
+    body[data-theme="night"] .concept em { color: var(--accent-dark); }
+
+    /* 功能卡片 2x2 */
+    .feature-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .feature-card {
+      padding: 20px 22px; border: 1px solid var(--line); border-radius: 16px;
+      background: var(--surface-soft); transition: .3s;
+    }
+    .feature-card:hover { background: var(--surface); transform: translateY(-2px); box-shadow: 0 10px 26px rgba(31, 44, 34, .06); }
+    .feature-icon {
+      width: 34px; height: 34px; border-radius: 50%; margin-bottom: 13px;
+      border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+      display: grid; place-items: center; color: var(--accent);
+    }
+    .feature-icon svg { width: 16px; height: 16px; }
+    .feature-card h3 { margin: 0 0 8px; font-family: "Songti SC", SimSun, serif; font-size: 14px; font-weight: 500; letter-spacing: .08em; }
+    .feature-card p { margin: 0; font-size: 10.5px; line-height: 1.9; color: var(--muted); letter-spacing: .04em; }
+
+    /* 使用步骤 */
+    .step-list { display: grid; gap: 12px; }
+    .step {
+      display: grid; grid-template-columns: 44px 1fr; gap: 16px; align-items: start;
+      padding: 18px 22px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface-soft);
+    }
+    .step-num { font-family: Georgia, "Times New Roman", serif; font-size: 21px; color: var(--accent); line-height: 1.2; }
+    .step h3 { margin: 2px 0 7px; font-family: "Songti SC", SimSun, serif; font-size: 14px; font-weight: 500; letter-spacing: .08em; }
+    .step p { margin: 0; font-size: 10.5px; line-height: 1.9; color: var(--muted); letter-spacing: .04em; }
+
+    /* 数据与技术：两列清单 */
+    .tech-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .tech-card {
+      padding: 20px 22px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface-soft);
+    }
+    .tech-card h3 { margin: 0 0 12px; font-family: "Songti SC", SimSun, serif; font-size: 14px; font-weight: 500; letter-spacing: .08em; }
+    .tech-card ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 9px; }
+    .tech-card li { position: relative; padding-left: 16px; font-size: 10.5px; line-height: 1.85; color: var(--muted); letter-spacing: .04em; }
+    .tech-card li::before {
+      content: ""; position: absolute; left: 2px; top: .72em; width: 5px; height: 1px; background: var(--accent);
+    }
+    .tech-card code {
+      font-family: Consolas, "Courier New", monospace; font-size: 10px; padding: 1px 5px;
+      border-radius: 5px; background: color-mix(in srgb, var(--accent) 10%, transparent); color: var(--accent-dark);
+    }
+    body[data-theme="night"] .tech-card code { color: var(--accent-dark); }
+
+    /* 页脚 */
+    .about-footer {
+      position: relative; z-index: 1; margin-top: clamp(40px, 6vw, 64px); padding-top: 22px;
+      border-top: 1px solid var(--line);
+      display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+    }
+    .about-footer p { margin: 0; font-size: 9px; letter-spacing: .12em; color: var(--faint); }
+    .about-footer a { color: var(--muted); text-decoration: none; border-bottom: 1px solid color-mix(in srgb, var(--muted) 28%, transparent); transition: .2s; }
+    .about-footer a:hover { color: var(--accent-dark); border-color: color-mix(in srgb, var(--accent-dark) 45%, transparent); }
+
+    @media (max-width: 720px) {
+      header { padding: 18px 20px; }
+      .brand-name { font-size: 21px; }
+      .brand-mark { width: 33px; height: 33px; }
+      .feature-grid, .tech-grid { grid-template-columns: 1fr; }
+      .hero-desc { font-size: 12px; }
+      .concept { padding: 20px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body data-theme="day">
+  <header>
+    <div class="brand">
+      <div class="brand-mark" aria-hidden="true"></div>
+      <div><div class="brand-name">页间</div><div class="brand-en">FOLIO MIST · ABOUT</div></div>
+    </div>
+    <div class="header-actions">
+      <a class="header-link" href="/">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></svg>
+        <span>回到雾化器</span>
+      </a>
+      <button class="theme-toggle" id="themeToggle" aria-label="切换夜色模式" aria-pressed="false">
+        <svg class="moon-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.5 8.5 0 1 0 20.5 14.2Z"/></svg>
+        <svg class="sun-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>
+        <span id="themeLabel">夜色模式</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="about">
+    <div class="about-mist" aria-hidden="true"><i></i><i></i><i></i></div>
+
+    <div class="hero">
+      <div class="eyebrow">ABOUT / 关于</div>
+      <h1>把读过的字，<br>酿成此刻的空气。</h1>
+      <p class="hero-desc">「页间」是一台电子墨水雾化器。选一本书，按下开关，文字便从纸页间缓缓蒸出，在房间里化作真实的雾。书香不该只停留在字里行间——此刻，它成为你呼吸的一部分。</p>
+      <div class="hero-meta">
+        <span>版本 V0.6</span>
+        <span>零依赖 · 本地运行</span>
+        <span>TXT / MD / EPUB / PDF</span>
+        <span>访客数据隔离</span>
+      </div>
+    </div>
+
+    <section class="block">
+      <div class="block-head"><span class="block-index">01</span><h2>它是什么</h2></div>
+      <div class="concept">
+        <p>传统阅读留下的是记忆，「页间」留下的，是<em>一缕可被感知的气息</em>。每翻开一本书，雾化器便开始工作：字与词从书页中升起，在空气里慢慢扩散、堆叠、消散——像墨滴在宣纸上洇开。</p>
+        <p>雾化完成的时刻，这本书便真正融入了你的房间。你可以在书架上看到每一本书剩余的<em>字数、页数与雾化时长</em>，也可以随时把一本雾化过半的书重新装满。</p>
+      </div>
+    </section>
+
+    <section class="block">
+      <div class="block-head"><span class="block-index">02</span><h2>它能做什么</h2></div>
+      <div class="feature-grid">
+        <div class="feature-card">
+          <div class="feature-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v9"/><path d="M6.4 5.8a8 8 0 1 0 11.2 0"/></svg>
+          </div>
+          <h3>文字雾化</h3>
+          <p>文字粒子从喷嘴缓缓升起，中央烟柱与两侧慢速回声字多层积叠，顶部慢慢洇开。雾量、速度与背景音乐皆可调节。</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V4H6.5A2.5 2.5 0 0 0 4 6.5v13Z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>
+          </div>
+          <h3>导入书籍</h3>
+          <p>支持 TXT / Markdown / EPUB / PDF 上传，或直接粘贴正文。EPUB 在本地解析，PDF 直接提取文字层；扫描版会被温柔拒绝。</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9"/><path d="M3 4v5h5"/><path d="M12 7v5l3 3"/></svg>
+          </div>
+          <h3>进度持久化</h3>
+          <p>剩余字数、页数与雾化时长自动防抖保存；刷新、关页、断电都不会丢失。下次打开，雾从上次停下的地方继续。</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+          </div>
+          <h3>访客隔离</h3>
+          <p>数据按匿名访客 ID 分目录存放，每位访客的书架与进度互不打扰。一切都在你自己的机器上，不上传任何服务器。</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="block">
+      <div class="block-head"><span class="block-index">03</span><h2>如何使用</h2></div>
+      <div class="step-list">
+        <div class="step">
+          <div class="step-num">01</div>
+          <div>
+            <h3>选一本书</h3>
+            <p>在左侧书架挑一本喜欢的书，或通过「导入书籍」放入你自己的 TXT / Markdown / EPUB / PDF。正文会按句读自动分段。</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">02</div>
+          <div>
+            <h3>开始雾化</h3>
+            <p>按下电源键，看文字从雾化器里缓缓升起。拖动「雾量」与「速度」滑杆调整浓度与节奏，音响图标可开启环境乐。</p>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">03</div>
+          <div>
+            <h3>随时离开</h3>
+            <p>雾化过程中无需照看，进度自动保存。想重新感受一本雾化完的书，把它重新装满即可，一切从头再来。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="block">
+      <div class="block-head"><span class="block-index">04</span><h2>数据与技术</h2></div>
+      <div class="tech-grid">
+        <div class="tech-card">
+          <h3>数据存放</h3>
+          <ul>
+            <li>书库索引：<code>data/library.json</code>，只存元数据与进度</li>
+            <li>书籍全文：<code>data/books/&lt;id&gt;.json</code>，导入时写入一次</li>
+            <li>按访客隔离：<code>data/users/&lt;访客ID&gt;/</code>，Cookie 匿名 ID</li>
+            <li>写入采用临时文件原子替换，并发保存不会写坏数据</li>
+          </ul>
+        </div>
+        <div class="tech-card">
+          <h3>技术栈</h3>
+          <ul>
+            <li>零第三方依赖的 Node.js 后端，一条 <code>node server.js</code> 即可启动</li>
+            <li>EPUB（自实现 zip + OPF 解析）与 PDF 文字层均在服务端本地提取</li>
+            <li>雾化动画只使用 CSS transform 与 opacity，不逐帧动画滤镜</li>
+            <li>环境音乐由 Web Audio 实时合成，不加载任何音频文件</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <div class="about-footer">
+      <p><a href="/">页间 Folio Mist</a> · 版本 V0.6 · <a href="https://github.com/lurendev/folio_mist" target="_blank" rel="noopener">GitHub</a></p>
+      <p>字里有香，页间有雾 · © 2026 By 路人</p>
+    </div>
+  </main>
+
+  <script>
+    // 主题与主页共用 localStorage 的 folio-theme，两端保持一致
+    let theme = 'day';
+    try { theme = localStorage.getItem('folio-theme') === 'night' ? 'night' : 'day'; } catch (e) {}
+    function applyTheme(value) {
+      theme = value;
+      document.documentElement.dataset.theme = value;
+      document.body.dataset.theme = value;
+      const night = value === 'night';
+      document.getElementById('themeLabel').textContent = night ? '日间模式' : '夜色模式';
+      document.getElementById('themeToggle').setAttribute('aria-pressed', String(night));
+      document.getElementById('themeToggle').setAttribute('aria-label', night ? '切换日间模式' : '切换夜色模式');
+      document.querySelector('meta[name="theme-color"]').content = night ? '#0e1512' : '#e9e7de';
+      try { localStorage.setItem('folio-theme', value); } catch (e) {}
+    }
+    applyTheme(theme);
+    document.getElementById('themeToggle').addEventListener('click', () => applyTheme(theme === 'night' ? 'day' : 'night'));
+  </script>
+</body>
+</html>

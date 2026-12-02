@@ -1,4 +1,4 @@
-# Folio Mist · 书籍雾化器 v0.5
+# Folio Mist · 书籍雾化器 v0.6
 
 把一本书的句子一个字一个字“雾化”成空气。文字从雾化器升起，在顶部形成慢速的多层积烟，左右两侧缓慢铺展；书架、书籍导入和阅读进度由本地 Node 后端持久化保存。
 
@@ -54,20 +54,20 @@ node server.js
 镜像已发布到 Docker Hub：
 
 ```text
-lurendev/book-wuhuaqi:0.5
+lurendev/book-wuhuaqi:0.6
 ```
 
 直接运行（数据保存在挂载的卷里）：
 
 ```powershell
-docker run -d --name book-wuhuaqi -p 4173:4173 -v book-wuhuaqi-data:/data lurendev/book-wuhuaqi:0.5
+docker run -d --name book-wuhuaqi -p 4173:4173 -v book-wuhuaqi-data:/data lurendev/book-wuhuaqi:0.6
 ```
 
 本地构建镜像：
 
 ```powershell
-docker build -t lurendev/book-wuhuaqi:0.5 .
-docker push lurendev/book-wuhuaqi:0.5
+docker build -t lurendev/book-wuhuaqi:0.6 .
+docker push lurendev/book-wuhuaqi:0.6
 ```
 
 镜像内数据目录统一为 `/data`（通过 `FOLIO_DATA_DIR` 环境变量指定），所有书库和进度都写在这里，本地开发时的 `data/` 目录不会打入镜像。
@@ -78,7 +78,7 @@ docker push lurendev/book-wuhuaqi:0.5
 
 | 配置项 | 值 |
 | --- | --- |
-| 镜像 | `docker.io/lurendev/book-wuhuaqi:0.5` |
+| 镜像 | `docker.io/lurendev/book-wuhuaqi:0.6` |
 | 暴露端口 | `4173`（开启公网访问） |
 | 挂载持久卷 | 挂载路径填 `/data`，容量按需（1Gi 起步即可） |
 
@@ -244,6 +244,11 @@ POST /api/library/seed
 - 重新装满这本书：恢复当前书进度，并写入数据文件。
 
 ## 更新日志
+
+### v0.6
+
+- 新增「关于」页面：介绍雾化器概念、功能、用法与数据存放结构，日 / 夜主题与主页面联动，主页左下角新增入口。
+- 右下角新增全屏切换按钮：一键沉浸全屏，图标随全屏状态自动切换，不支持的设备自动隐藏。
 
 ### v0.5
 

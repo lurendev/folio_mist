@@ -7,7 +7,7 @@ data/
 # 依赖与日志
 node_modules/
 npm-debug.log*
-
+需求/
 # 环境变量
 .env
 .env.local

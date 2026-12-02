@@ -11,7 +11,7 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 
-COPY index.html server.js ./
+COPY index.html about.html server.js ./
 
 # 提前创建数据目录，保证首次启动即可写盘
 RUN mkdir -p /data
